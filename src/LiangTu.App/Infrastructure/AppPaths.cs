@@ -4,9 +4,13 @@ public sealed class AppPaths
 {
     public AppPaths(string? rootDirectory = null)
     {
-        RootDirectory = rootDirectory ?? Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "LiangTu");
+        var configuredRoot = Environment.GetEnvironmentVariable("LIANGTU_DATA_DIR");
+        RootDirectory = rootDirectory
+                        ?? (!string.IsNullOrWhiteSpace(configuredRoot)
+                            ? Path.GetFullPath(Environment.ExpandEnvironmentVariables(configuredRoot))
+                            : Path.Combine(
+                                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                                "LiangTu"));
         CacheDirectory = Path.Combine(RootDirectory, "cache");
         ThumbnailDirectory = Path.Combine(CacheDirectory, "thumbnails");
         TemporaryDirectory = Path.Combine(CacheDirectory, "temporary");

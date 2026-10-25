@@ -30,6 +30,7 @@ public partial class App : Application
 
     protected override async void OnStartup(StartupEventArgs e)
     {
+        TraceStartup("OnStartup enter");
         base.OnStartup(e);
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
         DispatcherUnhandledException += App_DispatcherUnhandledException;
@@ -38,8 +39,10 @@ public partial class App : Application
             EventResetMode.AutoReset,
             "Local\\LiangTu.ShowRequested",
             out var createdNew);
+        TraceStartup($"Singleton event createdNew={createdNew}");
         if (!createdNew)
         {
+            TraceStartup("Exiting as duplicate instance");
             _showRequestedEvent.Set();
             _showRequestedEvent.Dispose();
             _showRequestedEvent = null;
@@ -58,6 +61,7 @@ public partial class App : Application
         {
             _paths = new AppPaths();
             _paths.EnsureDirectories();
+            TraceStartup($"AppData ready: {_paths.RootDirectory}");
             _settings = new SettingsService(_paths);
             _settings.Current.Normalize();
 
@@ -68,6 +72,7 @@ public partial class App : Application
                 new ThumbnailService(_paths.ThumbnailDirectory),
                 _paths);
             await _library.InitializeAsync();
+            TraceStartup("Database initialized");
             await _library.RecoverPendingEditAsync();
 
             _clipboard = new ClipboardService();
@@ -80,9 +85,11 @@ public partial class App : Application
             _rope = new RopeWindow(_library, _settings, _clipboard, _hotkeys, _clipboardMonitor);
             MainWindow = _rope;
             WireRopeEvents();
+            TraceStartup("Showing rope window");
             _rope.Show();
 
             await _pinManager.RestoreAsync();
+            TraceStartup("Pins restored");
 
             _tray = new TrayService(
                 _rope.IsExpanded,
@@ -90,9 +97,11 @@ public partial class App : Application
                 StartupRegistration.IsEnabled());
             WireTrayEvents();
             _settings.SettingsChanged += Settings_SettingsChanged;
+            TraceStartup("Startup complete");
         }
         catch (Exception ex)
         {
+            TraceStartup($"Startup failed: {ex}");
             LogException(ex);
             System.Windows.MessageBox.Show(
                 $"晾图启动失败：{ex.Message}",
@@ -105,6 +114,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        TraceStartup($"OnExit code={e.ApplicationExitCode}");
         if (_settings is not null)
         {
             _settings.SettingsChanged -= Settings_SettingsChanged;
@@ -456,6 +466,27 @@ public partial class App : Application
             File.AppendAllText(
                 Path.Combine(_paths.RootDirectory, "errors.log"),
                 $"{DateTimeOffset.Now:O}{Environment.NewLine}{exception}{Environment.NewLine}{Environment.NewLine}");
+        }
+        catch (IOException)
+        {
+        }
+    }
+
+    private static void TraceStartup(string message)
+    {
+        if (!string.Equals(
+                Environment.GetEnvironmentVariable("LIANGTU_STARTUP_TRACE"),
+                "1",
+                StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        try
+        {
+            File.AppendAllText(
+                Path.Combine(Path.GetTempPath(), "LiangTu-startup-trace.log"),
+                $"[DEBUG-9021] {DateTimeOffset.Now:O} {message}{Environment.NewLine}");
         }
         catch (IOException)
         {

@@ -163,7 +163,7 @@
         </Button>
 
         <ListBox x:Name="RopeList"
-                 Margin="18,2,86,0"
+                 Margin="100,2,86,0"
                  VerticalAlignment="Top"
                  Background="{x:Null}"
                  BorderThickness="0"
@@ -293,6 +293,7 @@
                               Height="31"
                               HorizontalAlignment="Center"
                               VerticalAlignment="Top"
+                              Background="Transparent"
                               Cursor="Hand"
                               Tag="Detach"
                               ToolTip="取下图片"
