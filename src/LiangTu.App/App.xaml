@@ -3,9 +3,10 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              ShutdownMode="OnExplicitShutdown">
     <Application.Resources>
-        <SolidColorBrush x:Key="WindowBackgroundBrush" Color="#F4F5F2" />
-        <SolidColorBrush x:Key="PrimaryTextBrush" Color="#20231F" />
-        <SolidColorBrush x:Key="SecondaryTextBrush" Color="#676D66" />
-        <SolidColorBrush x:Key="AccentBrush" Color="#476553" />
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="Themes/LiangTuTheme.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
     </Application.Resources>
 </Application>

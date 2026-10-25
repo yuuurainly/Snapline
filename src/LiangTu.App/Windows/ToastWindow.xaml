@@ -10,14 +10,27 @@
         ShowInTaskbar="False"
         ShowActivated="False"
         Topmost="True"
-        FontFamily="Microsoft YaHei UI">
+        Style="{StaticResource BaseWindowStyle}">
     <Border Margin="12"
-            Padding="15,12"
-            Background="#E8292F2A"
-            CornerRadius="8">
-        <TextBlock x:Name="MessageText"
-                   Foreground="#FFFFFF"
-                   FontSize="12"
-                   TextWrapping="Wrap" />
+            Background="{StaticResource DarkSurfaceBrush}"
+            BorderBrush="{StaticResource DarkBorderBrush}"
+            BorderThickness="1"
+            CornerRadius="{StaticResource CardCornerRadius}"
+            Effect="{StaticResource FloatingControlShadow}">
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="3" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Border Background="{StaticResource AccentBrush}"
+                    CornerRadius="8,0,0,8" />
+            <TextBlock x:Name="MessageText"
+                       Grid.Column="1"
+                       Margin="14,11"
+                       Foreground="{StaticResource DarkTextBrush}"
+                       FontSize="12"
+                       LineHeight="18"
+                       TextWrapping="Wrap" />
+        </Grid>
     </Border>
 </Window>

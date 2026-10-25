@@ -25,6 +25,7 @@ V1 核心功能基线，2026-10-25。
 - 新依赖必须有明确用途、兼容当前 LTS、许可证可接受、仍在维护，并评估安装包体积与运行时分发成本。
 - NuGet 包版本集中在 `Directory.Packages.props` 管理。
 - SQLite 使用 Microsoft 维护的 `Microsoft.Data.Sqlite`，版本集中管理，数据库通过 `user_version` 执行渐进迁移。
+- 视觉令牌集中在 `Themes/LiangTuTheme.xaml`；窗口只定义自身布局，不复制全局色彩、圆角和阴影。
 
 ### 核心边界
 

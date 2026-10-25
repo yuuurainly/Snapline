@@ -7,14 +7,14 @@
         MinWidth="520"
         MinHeight="360"
         WindowStartupLocation="CenterScreen"
-        Background="#171A18"
-        FontFamily="Microsoft YaHei UI">
+        Style="{StaticResource BaseWindowStyle}"
+        Background="{StaticResource EditorCanvasBrush}">
     <Grid>
         <ScrollViewer x:Name="ImageScroll"
                       HorizontalScrollBarVisibility="Auto"
                       VerticalScrollBarVisibility="Auto"
                       PreviewMouseWheel="ImageScroll_PreviewMouseWheel">
-            <Grid Background="#171A18">
+            <Grid Background="{StaticResource EditorCanvasBrush}">
                 <Image x:Name="PreviewImage"
                        Margin="24"
                        RenderOptions.BitmapScalingMode="HighQuality">

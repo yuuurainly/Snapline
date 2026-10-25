@@ -127,6 +127,8 @@ public partial class App : Application
         _rope.RegionScreenshotRequested += async (_, _) => await CaptureRegionAsync();
         _rope.WindowScreenshotRequested += async (_, _) => await CaptureWindowAsync();
         _rope.PinClipboardRequested += async (_, _) => await PinClipboardAsync();
+        _rope.SettingsRequested += (_, _) => OpenSettingsWindow();
+        _rope.LibraryRequested += (_, _) => OpenLibraryWindow();
     }
 
     private void WireTrayEvents()

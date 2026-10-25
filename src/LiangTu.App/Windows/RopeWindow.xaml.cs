@@ -14,8 +14,8 @@ namespace LiangTu.App.Windows;
 
 public partial class RopeWindow : Window
 {
-    private const double CollapsedHeight = 6;
-    private const double ExpandedHeight = 178;
+    private const double CollapsedHeight = 7;
+    private const double ExpandedHeight = 224;
     private const string RopeDragFormat = "LiangTu.RopeItem";
     private readonly ImageLibraryService _library;
     private readonly SettingsService _settings;
@@ -89,6 +89,10 @@ public partial class RopeWindow : Window
     public event EventHandler? WindowScreenshotRequested;
 
     public event EventHandler? PinClipboardRequested;
+
+    public event EventHandler? SettingsRequested;
+
+    public event EventHandler? LibraryRequested;
 
     public bool IsExpanded => _visibility.IsVisible;
 
@@ -183,7 +187,7 @@ public partial class RopeWindow : Window
             }
 
             RopeList.ItemsSource = viewModels;
-            CountText.Text = viewModels.Count == 0 ? string.Empty : $"· {viewModels.Count}";
+            CountText.Text = viewModels.Count.ToString();
             EmptyText.Visibility = viewModels.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
             if (viewModels.Count > 0)
@@ -349,13 +353,22 @@ public partial class RopeWindow : Window
 
     private void AnimateHeight(double target)
     {
+        var duration = TimeSpan.FromMilliseconds(target > CollapsedHeight ? 190 : 150);
         var animation = new DoubleAnimation
         {
             To = target,
-            Duration = TimeSpan.FromMilliseconds(180),
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+            Duration = duration,
+            EasingFunction = new QuarticEase { EasingMode = EasingMode.EaseOut },
         };
         BeginAnimation(HeightProperty, animation);
+        ExpandedSurface.BeginAnimation(
+            OpacityProperty,
+            new DoubleAnimation
+            {
+                To = target > CollapsedHeight ? 1 : 0,
+                Duration = duration,
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+            });
     }
 
     private void RopeList_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -417,6 +430,12 @@ public partial class RopeWindow : Window
         _singleClickTimer.Stop();
         _dragging = true;
         _visibility.BeginInteraction(DateTimeOffset.UtcNow);
+        var container = RopeList.ItemContainerGenerator.ContainerFromItem(_pressedItem) as ListBoxItem;
+        if (container is not null)
+        {
+            container.Opacity = 0.55;
+        }
+
         try
         {
             DragDrop.DoDragDrop(
@@ -426,6 +445,11 @@ public partial class RopeWindow : Window
         }
         finally
         {
+            if (container is not null)
+            {
+                container.Opacity = 1;
+            }
+
             _visibility.EndInteraction(DateTimeOffset.UtcNow);
             _pressedItem = null;
         }
@@ -575,6 +599,18 @@ public partial class RopeWindow : Window
         {
             ToastRequested?.Invoke(this, $"复制失败：{ex.Message}");
         }
+    }
+
+    private void SettingsButton_Click(object sender, RoutedEventArgs e)
+    {
+        SettingsRequested?.Invoke(this, EventArgs.Empty);
+        e.Handled = true;
+    }
+
+    private void LibraryButton_Click(object sender, RoutedEventArgs e)
+    {
+        LibraryRequested?.Invoke(this, EventArgs.Empty);
+        e.Handled = true;
     }
 
     private RopeImageViewModel? FindItem(DependencyObject? source)

@@ -51,7 +51,8 @@ public partial class LibraryWindow : Window
             }
 
             AssetList.ItemsSource = viewModels;
-            CountText.Text = viewModels.Count == 0 ? string.Empty : $"· {viewModels.Count}";
+            CountText.Text = viewModels.Count.ToString();
+            EmptyText.Visibility = viewModels.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
         catch (Exception ex)
         {

@@ -20,6 +20,22 @@ public partial class SettingsWindow : Window
         AutoHideCheck.IsChecked = current.AutoHide;
         AutoCollectCheck.IsChecked = current.AutoCollect;
         StartupCheck.IsChecked = current.StartWithWindows;
+        AutoHideSecondsBox.IsEnabled = current.AutoHide;
+        Loaded += SettingsWindow_Loaded;
+    }
+
+    private void SettingsWindow_Loaded(object sender, RoutedEventArgs e)
+    {
+        var availableHeight = SystemParameters.WorkArea.Height - 48;
+        Height = Math.Max(MinHeight, Math.Min(Height, availableHeight));
+    }
+
+    private void AutoHideCheck_Changed(object sender, RoutedEventArgs e)
+    {
+        if (AutoHideSecondsBox is not null)
+        {
+            AutoHideSecondsBox.IsEnabled = AutoHideCheck.IsChecked == true;
+        }
     }
 
     private void Browse_Click(object sender, RoutedEventArgs e)

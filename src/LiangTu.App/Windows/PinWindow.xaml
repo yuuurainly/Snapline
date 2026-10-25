@@ -7,8 +7,7 @@
         AllowsTransparency="True"
         Background="Transparent"
         ShowInTaskbar="False"
-        FontFamily="Microsoft YaHei UI"
-        UseLayoutRounding="True">
+        Style="{StaticResource BaseWindowStyle}">
     <WindowChrome.WindowChrome>
         <WindowChrome CaptionHeight="0"
                       ResizeBorderThickness="6"
@@ -31,11 +30,21 @@
         </ContextMenu>
     </Window.ContextMenu>
     <Border x:Name="Frame"
-            BorderBrush="#7A8D80"
             BorderThickness="1"
-            Background="#151916"
-            CornerRadius="7"
+            CornerRadius="9"
             ClipToBounds="True">
+        <Border.Style>
+            <Style TargetType="{x:Type Border}">
+                <Setter Property="Background" Value="{StaticResource DarkSurfaceBrush}" />
+                <Setter Property="BorderBrush" Value="{StaticResource DarkBorderBrush}" />
+                <Setter Property="Effect" Value="{StaticResource SoftWindowShadow}" />
+                <Style.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True">
+                        <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
+        </Border.Style>
         <Grid>
             <Image x:Name="PinImage"
                    Stretch="Uniform"
@@ -48,10 +57,7 @@
                     Padding="0"
                     HorizontalAlignment="Right"
                     VerticalAlignment="Top"
-                    Background="#B3252B26"
-                    BorderThickness="0"
-                    Foreground="#FFFFFF"
-                    Cursor="Hand"
+                    Style="{StaticResource DarkQuietButtonStyle}"
                     ToolTip="关闭贴图"
                     Click="CloseButton_Click"
                     Content="×" />
@@ -59,11 +65,14 @@
                     Padding="7,4"
                     HorizontalAlignment="Left"
                     VerticalAlignment="Bottom"
-                    Background="#B51D211E"
+                    Background="{StaticResource DarkSurfaceRaisedBrush}"
+                    BorderBrush="{StaticResource DarkBorderBrush}"
+                    BorderThickness="1"
                     CornerRadius="4"
                     IsHitTestVisible="False">
                 <TextBlock x:Name="PinStatusText"
-                           Foreground="#DCE4DE"
+                           Foreground="{StaticResource DarkTextSecondaryBrush}"
+                           FontFamily="{StaticResource MonoFont}"
                            FontSize="10" />
             </Border>
         </Grid>
