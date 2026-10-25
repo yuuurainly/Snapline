@@ -1,5 +1,8 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <BitmapImage x:Key="ApplicationIconImage"
+                 UriSource="pack://application:,,,/LiangTu;component/Assets/liangtu.ico"
+                 CacheOption="OnLoad" />
     <Color x:Key="Color.Canvas">#F5F5F2</Color>
     <Color x:Key="Color.Surface">#FBFCFA</Color>
     <Color x:Key="Color.SurfaceRaised">#FFFFFF</Color>
@@ -126,6 +129,7 @@
                       x:Shared="False" />
 
     <Style x:Key="BaseWindowStyle" TargetType="{x:Type Window}">
+        <Setter Property="Icon" Value="{StaticResource ApplicationIconImage}" />
         <Setter Property="Background" Value="{StaticResource CanvasBrush}" />
         <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
         <Setter Property="FontFamily" Value="{StaticResource TextFont}" />

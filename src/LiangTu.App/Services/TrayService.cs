@@ -9,6 +9,7 @@ public sealed class TrayService : IDisposable
     private readonly Forms.ToolStripMenuItem _ropeItem;
     private readonly Forms.ToolStripMenuItem _autoCollectItem;
     private readonly Forms.ToolStripMenuItem _startupItem;
+    private readonly Drawing.Icon _applicationIcon;
 
     public TrayService(bool ropeVisible, bool autoCollect, bool startWithWindows)
     {
@@ -35,10 +36,11 @@ public sealed class TrayService : IDisposable
         menu.Items.Add("退出晾图", null, (_, _) => ExitRequested?.Invoke(this, EventArgs.Empty));
 
         _ropeItem.Click += (_, _) => ToggleRopeRequested?.Invoke(this, EventArgs.Empty);
+        _applicationIcon = LoadApplicationIcon();
         _notifyIcon = new Forms.NotifyIcon
         {
             Text = "晾图",
-            Icon = Drawing.SystemIcons.Application,
+            Icon = _applicationIcon,
             ContextMenuStrip = menu,
             Visible = true,
         };
@@ -87,5 +89,41 @@ public sealed class TrayService : IDisposable
     {
         _notifyIcon.Visible = false;
         _notifyIcon.Dispose();
+        _applicationIcon.Dispose();
+    }
+
+    private static Drawing.Icon LoadApplicationIcon()
+    {
+        try
+        {
+            var resource = System.Windows.Application.GetResourceStream(
+                new Uri("pack://application:,,,/LiangTu;component/Assets/liangtu.ico"));
+            if (resource?.Stream is not null)
+            {
+                using var stream = resource.Stream;
+                return new Drawing.Icon(stream, 32, 32);
+            }
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException)
+        {
+        }
+
+        try
+        {
+            var executablePath = Environment.ProcessPath;
+            if (!string.IsNullOrWhiteSpace(executablePath))
+            {
+                var icon = Drawing.Icon.ExtractAssociatedIcon(executablePath);
+                if (icon is not null)
+                {
+                    return icon;
+                }
+            }
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException)
+        {
+        }
+
+        return (Drawing.Icon)Drawing.SystemIcons.Application.Clone();
     }
 }

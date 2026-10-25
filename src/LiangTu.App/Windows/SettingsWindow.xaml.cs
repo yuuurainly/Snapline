@@ -1,5 +1,6 @@
 using System.Windows;
 using LiangTu.App.Infrastructure;
+using LiangTu.Core;
 
 namespace LiangTu.App.Windows;
 
@@ -12,6 +13,7 @@ public partial class SettingsWindow : Window
         _settings = settings;
         InitializeComponent();
         var current = settings.Current;
+        VersionText.Text = $"v{ProductInfo.Version}";
         DirectoryBox.Text = current.ScreenshotsDirectory;
         RegionHotkeyBox.Text = current.RegionHotkey;
         WindowHotkeyBox.Text = current.WindowHotkey;

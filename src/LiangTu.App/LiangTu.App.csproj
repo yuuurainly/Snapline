@@ -7,6 +7,7 @@
     <AssemblyName>LiangTu</AssemblyName>
     <RootNamespace>LiangTu.App</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\liangtu.ico</ApplicationIcon>
     <NoWarn>$(NoWarn);WFO0003</NoWarn>
   </PropertyGroup>
 
@@ -16,5 +17,9 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\liangtu.ico" />
   </ItemGroup>
 </Project>

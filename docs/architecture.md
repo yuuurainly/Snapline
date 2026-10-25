@@ -27,6 +27,7 @@ V1 核心功能基线，2026-10-25。
 - SQLite 使用 Microsoft 维护的 `Microsoft.Data.Sqlite`，版本集中管理，数据库通过 `user_version` 执行渐进迁移。
 - 视觉令牌集中在 `Themes/LiangTuTheme.xaml`；窗口只定义自身布局，不复制全局色彩、圆角和阴影。
 - 晾衣绳由透明内容窗口与独立顶边热区窗口组成；内容窗口通过真实 `Top` 坐标动画完成垂落，图片圆角由 `RoundedImage` 自绘裁切。
+- 应用使用命名事件实现单实例唤醒；发布采用 win-x64 self-contained 单文件配置，关闭裁剪以保护 WPF/XAML 反射行为。
 
 ### 核心边界
 

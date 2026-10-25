@@ -2,7 +2,7 @@
 
 Windows 原生截图与桌面参考资料工具，使用 C#、WPF、Win32、SQLite 和本地文件系统实现。
 
-当前版本已实现 V1 主链路：
+当前版本：`v1.0.0`。已实现可运行的 V1 主链路：
 
 - 顶部晾衣绳、缩略图、点击复制、双击预览、长按标注、拖拽排序和拖入图片
 - 真正透明的内容窗口：只绘制绳子、夹子和圆角裁切图片，空白区域点击穿透
@@ -15,6 +15,9 @@ Windows 原生截图与桌面参考资料工具，使用 C#、WPF、Win32、SQLi
 - SQLite 元数据、缩略图缓存、排序与贴图状态持久化、编辑恢复日志
 - 系统托盘、设置、图片库、开机启动和可配置快捷键
 - 统一深色晾衣绳视觉、浅色 Windows 设置工作区、共享主题资源和交互状态
+- 产品图标已应用到 EXE、窗口和系统托盘
+- 单实例运行；重复启动会唤出已有晾衣绳，第二个进程静默退出
+- 提供 win-x64 self-contained 单文件发布和 ZIP 交付包
 
 ## 技术基线
 
@@ -49,8 +52,12 @@ Windows 原生截图与桌面参考资料工具，使用 C#、WPF、Win32、SQLi
 
 ```text
 src/
-  LiangTu.App/          WPF 界面、Win32 适配、SQLite 与系统集成
+  LiangTu.App/          WPF 界面、Win32 适配、SQLite、图标与发布配置
   LiangTu.Core/         不依赖 WPF/Win32 的实体与自动隐藏状态机
+scripts/
+  publish-win-x64.ps1   一键还原、发布和 ZIP 打包
+tools/
+  Generate-AppIcon.ps1  生成多尺寸产品图标
 tests/
   LiangTu.Core.Tests/   状态机与领域规则测试
   LiangTu.App.Tests/    数据库迁移、导入、排序和原位编辑测试
@@ -59,6 +66,7 @@ docs/
   phase-0.md            阶段 0 环境记录
   v1-core.md            V1 核心功能验收记录
   ui-design.md          UI 设计方向与实机验收记录
+  release.md            1.0.0 发布与交付验收
 ```
 
 ## 构建与运行
@@ -82,13 +90,17 @@ $env:NUGET_PACKAGES = "D:\codex\.nuget\packages"
 $env:DOTNET_ROOT = "D:\codex\.dotnet"
 ```
 
-发布给其他 Windows 用户时使用 self-contained 发布，避免依赖本机工作区路径：
+发布给其他 Windows 用户时执行：
 
 ```powershell
-& $dotnet publish .\src\LiangTu.App\LiangTu.App.csproj `
-  -c Release -r win-x64 --self-contained true `
-  -p:PublishSingleFile=true
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\publish-win-x64.ps1
 ```
+
+输出位置：
+
+- 单文件程序：`artifacts\publish\win-x64\LiangTu.exe`
+- 交付压缩包：`artifacts\publish\LiangTu-1.0.0-win-x64.zip`
+- SHA-256：`artifacts\publish\SHA256SUMS.txt`
 
 ## 当前边界
 

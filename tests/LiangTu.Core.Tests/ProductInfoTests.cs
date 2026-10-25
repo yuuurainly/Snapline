@@ -6,14 +6,14 @@ namespace LiangTu.Core.Tests;
 public sealed class ProductInfoTests
 {
     [TestMethod]
-    [DataRow("晾图", "Phase 0", "net10.0-windows")]
-    public void ProductIdentity_MatchesStageZeroBaseline(
+    [DataRow("晾图", "1.0.0", "net10.0-windows")]
+    public void ProductIdentity_MatchesReleaseBaseline(
         string expectedName,
-        string expectedStage,
+        string expectedVersion,
         string expectedTargetFramework)
     {
         Assert.AreEqual(ProductInfo.Name, expectedName);
-        Assert.AreEqual(ProductInfo.CurrentStage, expectedStage);
+        Assert.AreEqual(ProductInfo.Version, expectedVersion);
         Assert.AreEqual(ProductInfo.WindowsTargetFramework, expectedTargetFramework);
     }
 }

@@ -64,10 +64,11 @@
 
                 <TextBlock Grid.Row="2"
                            Margin="0,20,0,0"
+                           x:Name="VersionText"
                            Foreground="{StaticResource DarkTextSecondaryBrush}"
                            FontFamily="{StaticResource MonoFont}"
                            FontSize="10"
-                           Text="v1.0" />
+                           Text="v1.0.0" />
             </Grid>
         </Border>
 

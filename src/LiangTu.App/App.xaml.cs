@@ -23,7 +23,8 @@ public partial class App : Application
     private PinManager _pinManager = null!;
     private TrayService _tray = null!;
     private RopeWindow _rope = null!;
-    private Mutex? _singleInstance;
+    private EventWaitHandle? _showRequestedEvent;
+    private RegisteredWaitHandle? _activationRegistration;
     private bool _captureInProgress;
     private bool _exiting;
 
@@ -32,17 +33,26 @@ public partial class App : Application
         base.OnStartup(e);
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
         DispatcherUnhandledException += App_DispatcherUnhandledException;
-        _singleInstance = new Mutex(initiallyOwned: true, "Local\\LiangTu.SingleInstance", out var createdNew);
+        _showRequestedEvent = new EventWaitHandle(
+            false,
+            EventResetMode.AutoReset,
+            "Local\\LiangTu.ShowRequested",
+            out var createdNew);
         if (!createdNew)
         {
-            System.Windows.MessageBox.Show(
-                "晾图已在运行。",
-                "晾图",
-                MessageBoxButton.OK,
-                MessageBoxImage.Information);
+            _showRequestedEvent.Set();
+            _showRequestedEvent.Dispose();
+            _showRequestedEvent = null;
             Shutdown();
             return;
         }
+
+        _activationRegistration = ThreadPool.RegisterWaitForSingleObject(
+            _showRequestedEvent,
+            (_, _) => Dispatcher.BeginInvoke((Action)ActivateExistingInstance),
+            null,
+            Timeout.Infinite,
+            executeOnlyOnce: false);
 
         try
         {
@@ -103,20 +113,21 @@ public partial class App : Application
         _hotkeys?.Dispose();
         _clipboardMonitor?.Dispose();
         _tray?.Dispose();
-        if (_singleInstance is not null)
-        {
-            try
-            {
-                _singleInstance.ReleaseMutex();
-            }
-            catch (ApplicationException)
-            {
-            }
-
-            _singleInstance.Dispose();
-        }
+        _activationRegistration?.Unregister(null);
+        _showRequestedEvent?.Dispose();
 
         base.OnExit(e);
+    }
+
+    private void ActivateExistingInstance()
+    {
+        if (_exiting)
+        {
+            return;
+        }
+
+        _rope?.ShowRope();
+        _tray?.SetRopeState(true);
     }
 
     private void WireRopeEvents()
