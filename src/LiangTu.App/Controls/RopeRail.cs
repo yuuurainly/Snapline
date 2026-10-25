@@ -21,7 +21,7 @@ public sealed class RopeRail : FrameworkElement
         nameof(Sag),
         typeof(double),
         typeof(RopeRail),
-        new FrameworkPropertyMetadata(4.5d, FrameworkPropertyMetadataOptions.AffectsRender));
+        new FrameworkPropertyMetadata(7d, FrameworkPropertyMetadataOptions.AffectsRender));
 
     public Brush Stroke
     {
@@ -52,7 +52,7 @@ public sealed class RopeRail : FrameworkElement
         var width = ActualWidth;
         var top = ActualHeight * 0.36;
         var sag = Math.Clamp(Sag, 0.5, Math.Max(0.5, ActualHeight - top - 2));
-        var shadowGeometry = CreateCurve(width, top + 1.2, sag + 0.4);
+        var shadowGeometry = CreateCurve(width, top + 1.2, sag);
         var mainGeometry = CreateCurve(width, top, sag);
 
         drawingContext.PushOpacity(0.38);
@@ -67,15 +67,15 @@ public sealed class RopeRail : FrameworkElement
             mainGeometry);
     }
 
-    private static StreamGeometry CreateCurve(double width, double y, double sag)
+    private static StreamGeometry CreateCurve(double width, double baseline, double sag)
     {
         var geometry = new StreamGeometry();
         using var context = geometry.Open();
-        context.BeginFigure(new Point(0, y), isFilled: false, isClosed: false);
+        context.BeginFigure(new Point(0, baseline), isFilled: false, isClosed: false);
         context.BezierTo(
-            new Point(width * 0.28, y + sag),
-            new Point(width * 0.72, y + sag),
-            new Point(width, y),
+            new Point(width * 0.28, baseline + sag),
+            new Point(width * 0.72, baseline + sag),
+            new Point(width, baseline),
             isStroked: true,
             isSmoothJoin: true);
         geometry.Freeze();

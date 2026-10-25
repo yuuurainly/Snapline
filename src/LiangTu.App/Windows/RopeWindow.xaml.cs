@@ -131,7 +131,6 @@ public partial class RopeWindow : Window
         StopTopAnimation();
         Top = _hiddenTop;
         IsHitTestVisible = false;
-        RopeRail.Sag = 1.5;
         _hotZone?.SetContentVisible(false);
     }
 
@@ -447,7 +446,6 @@ public partial class RopeWindow : Window
         if (!ShouldAnimate)
         {
             Top = _visibleTop;
-            RopeRail.Sag = 4.5;
             return;
         }
 
@@ -478,17 +476,9 @@ public partial class RopeWindow : Window
 
             BeginAnimation(TopProperty, null);
             Top = _visibleTop;
-            RopeRail.Sag = 4.5;
             IsHitTestVisible = true;
         };
         BeginAnimation(TopProperty, topAnimation);
-        AnimateSag(
-            [
-                new SplineDoubleKeyFrame(8, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(292)), new KeySpline(0.18, 0.86, 0.26, 1)),
-                new SplineDoubleKeyFrame(3.7, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(340)), new KeySpline(0.4, 0, 0.55, 1)),
-                new SplineDoubleKeyFrame(4.5, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(380)), new KeySpline(0.25, 0.7, 0.35, 1)),
-            ],
-            380);
     }
 
     private void PlayReturnAnimation()
@@ -499,7 +489,6 @@ public partial class RopeWindow : Window
         if (!ShouldAnimate)
         {
             Top = _hiddenTop;
-            RopeRail.Sag = 1.5;
             _hotZone?.SetContentVisible(false);
             return;
         }
@@ -521,40 +510,15 @@ public partial class RopeWindow : Window
 
             BeginAnimation(TopProperty, null);
             Top = _hiddenTop;
-            RopeRail.Sag = 1.5;
             _hotZone?.SetContentVisible(false);
         };
         BeginAnimation(TopProperty, topAnimation);
-        RopeRail.BeginAnimation(
-            LiangTu.App.Controls.RopeRail.SagProperty,
-            new DoubleAnimation(1.5, TimeSpan.FromMilliseconds(200))
-            {
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn },
-            });
-    }
-
-    private void AnimateSag(
-        IReadOnlyList<DoubleKeyFrame> keyFrames,
-        int durationMilliseconds)
-    {
-        var animation = new DoubleAnimationUsingKeyFrames
-        {
-            Duration = TimeSpan.FromMilliseconds(durationMilliseconds),
-            FillBehavior = FillBehavior.HoldEnd,
-        };
-        foreach (var keyFrame in keyFrames)
-        {
-            animation.KeyFrames.Add(keyFrame);
-        }
-
-        RopeRail.BeginAnimation(LiangTu.App.Controls.RopeRail.SagProperty, animation);
     }
 
     private void StopTopAnimation()
     {
         _animationVersion++;
         BeginAnimation(TopProperty, null);
-        RopeRail.BeginAnimation(LiangTu.App.Controls.RopeRail.SagProperty, null);
     }
 
     private void RopeList_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)

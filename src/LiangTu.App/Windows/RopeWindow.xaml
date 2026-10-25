@@ -27,7 +27,7 @@
                            IsHitTestVisible="False"
                            Stroke="{StaticResource RopeBrush}"
                            ShadowBrush="{StaticResource RopeShadowBrush}"
-                           Sag="4.5" />
+                           Sag="7" />
 
         <Border x:Name="IdentityPill"
                 Margin="16,4,0,0"
