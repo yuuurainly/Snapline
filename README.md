@@ -1,30 +1,65 @@
 # 晾图
 
-Windows 原生截图与桌面参考资料工具。当前处于 **阶段 0：工程环境与骨架**，尚未实现截图、剪贴板收集、晾衣绳、标注或贴图功能。
+Windows 原生截图与桌面参考资料工具，使用 C#、WPF、Win32、SQLite 和本地文件系统实现。
+
+当前版本已实现 V1 主链路：
+
+- 顶部晾衣绳、缩略图、点击复制、双击预览、长按标注、拖拽排序和拖入图片
+- 默认 120 秒自动隐藏，可关闭；自动隐藏后保留顶部唤出热区
+- 剪贴板图片自动收集、暂停收集和内容哈希去重
+- `Alt+S` 区域截图与 `F1` 窗口截图
+- 标注编辑器：画笔、箭头、矩形、文字、马赛克、撤销/重做和原位保存
+- `F3` 桌面贴图、置顶、移动、缩放、透明度调整和关联图片同步
+- SQLite 元数据、缩略图缓存、排序与贴图状态持久化、编辑恢复日志
+- 系统托盘、设置、图片库、开机启动和可配置快捷键
 
 ## 技术基线
 
-- .NET 10 LTS（`10.0.402` SDK，`net10.0-windows`）
-- C# + WPF
-- MSTest 4（仅测试环境依赖）
-- Win32、SQLite 与本地文件系统将在对应功能阶段接入
+- .NET 10 LTS（`10.0.402` SDK）
+- WPF + 少量 Win32 P/Invoke
+- SQLite：`Microsoft.Data.Sqlite` 10.0.13
+- 测试：MSTest 4.0.2
+
+除 SQLite 外，应用没有额外的第三方运行时依赖。
+
+## 数据位置
+
+- 图片：默认 `%USERPROFILE%\Pictures\Screenshots`
+- 数据库：`%LOCALAPPDATA%\LiangTu\liangtu.db`
+- 缩略图缓存：`%LOCALAPPDATA%\LiangTu\cache\thumbnails`
+- 设置：`%LOCALAPPDATA%\LiangTu\settings.json`
+- 错误日志：`%LOCALAPPDATA%\LiangTu\errors.log`
+
+图片目录可以在设置中修改。数据库、缓存和日志不会写入图片目录。
+
+## 默认快捷键
+
+| 功能 | 快捷键 |
+| --- | --- |
+| 区域截图 | `Alt+S` |
+| 窗口截图 | `F1` |
+| 将剪贴板图片贴到桌面 | `F3` |
+
+快捷键可在托盘菜单中选择“设置快捷键与自动隐藏”修改。应用不接管 `Win+Shift+S`。
 
 ## 项目结构
 
 ```text
 src/
-  LiangTu.App/          WPF 启动壳、组合根与后续 Windows 适配器
-  LiangTu.Core/         可测试的领域逻辑与状态机，不依赖 WPF/Win32
+  LiangTu.App/          WPF 界面、Win32 适配、SQLite 与系统集成
+  LiangTu.Core/         不依赖 WPF/Win32 的实体与自动隐藏状态机
 tests/
-  LiangTu.Core.Tests/   核心逻辑自动化测试
+  LiangTu.Core.Tests/   状态机与领域规则测试
+  LiangTu.App.Tests/    数据库迁移、导入、排序和原位编辑测试
 docs/
   architecture.md       架构边界与技术决策
-  phase-0.md            阶段 0 环境记录与验收结果
+  phase-0.md            阶段 0 环境记录
+  v1-core.md            V1 核心功能验收记录
 ```
 
-## 本地构建
+## 构建与运行
 
-本机 SDK 位于 `D:\codex\.dotnet\dotnet.exe`。如果 `dotnet` 已在 `PATH` 中，可直接使用同名的 `dotnet` 命令。
+本机 SDK 位于 `D:\codex\.dotnet\dotnet.exe`，NuGet 缓存位于工作区。
 
 ```powershell
 $dotnet = "D:\codex\.dotnet\dotnet.exe"
@@ -37,6 +72,23 @@ $env:NUGET_PACKAGES = "D:\codex\.nuget\packages"
 & $dotnet run --project .\src\LiangTu.App\LiangTu.App.csproj --no-build --no-restore
 ```
 
-## 阶段原则
+直接启动 `bin` 下的 apphost 时，需要把工作区运行时加入 `DOTNET_ROOT`：
 
-每次只交付一个可验证的纵向切片。阶段 0 不提前实现后续功能；功能阶段必须同时覆盖关键失败路径、持久化行为和恢复逻辑。
+```powershell
+$env:DOTNET_ROOT = "D:\codex\.dotnet"
+```
+
+发布给其他 Windows 用户时使用 self-contained 发布，避免依赖本机工作区路径：
+
+```powershell
+& $dotnet publish .\src\LiangTu.App\LiangTu.App.csproj `
+  -c Release -r win-x64 --self-contained true `
+  -p:PublishSingleFile=true
+```
+
+## 当前边界
+
+- 截图以当前鼠标所在显示器为单位处理，支持 Per-Monitor V2 DPI；不跨多个显示器拖出单个选区。
+- 系统保护或硬件覆盖层窗口可能无法可靠截取，此时窗口截图会退回区域选择。
+- 尚未提供安装包、代码签名、图片库删除操作和自动更新。
+- 编辑保存默认不建立备份；通过临时文件、校验、原子替换和启动恢复日志保证一致性。

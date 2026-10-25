@@ -1,0 +1,105 @@
+<Window x:Class="LiangTu.App.Windows.LibraryWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="图片库"
+        Width="980"
+        Height="700"
+        MinWidth="640"
+        MinHeight="460"
+        WindowStartupLocation="CenterScreen"
+        Background="#F4F5F2"
+        FontFamily="Microsoft YaHei UI">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="62" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <Border Background="#F9FAF8" BorderBrush="#DDE1DC" BorderThickness="0,0,0,1">
+            <Grid Margin="24,0">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Foreground="#252C27"
+                               FontSize="22"
+                               FontWeight="SemiBold"
+                               Text="图片库" />
+                    <TextBlock x:Name="CountText"
+                               Margin="10,3,0,0"
+                               Foreground="#7B827B"
+                               FontSize="11"
+                               VerticalAlignment="Center" />
+                </StackPanel>
+                <TextBlock HorizontalAlignment="Right"
+                           VerticalAlignment="Center"
+                           Foreground="#7B827B"
+                           FontSize="11"
+                           Text="双击预览" />
+            </Grid>
+        </Border>
+
+        <ListBox x:Name="AssetList"
+                 Grid.Row="1"
+                 Margin="16"
+                 Background="Transparent"
+                 BorderThickness="0"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                 MouseDoubleClick="AssetList_MouseDoubleClick">
+            <ListBox.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <WrapPanel />
+                </ItemsPanelTemplate>
+            </ListBox.ItemsPanel>
+            <ListBox.ItemContainerStyle>
+                <Style TargetType="ListBoxItem">
+                    <Setter Property="Margin" Value="6" />
+                    <Setter Property="Padding" Value="0" />
+                    <Setter Property="BorderThickness" Value="0" />
+                    <Setter Property="Background" Value="Transparent" />
+                    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                </Style>
+            </ListBox.ItemContainerStyle>
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <Border Width="200"
+                            Background="#FFFFFF"
+                            BorderBrush="#DDE1DC"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            ClipToBounds="True">
+                        <Border.ContextMenu>
+                            <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                                <MenuItem Header="复制" Click="Copy_Click" />
+                                <MenuItem Header="预览" Click="Preview_Click" />
+                                <MenuItem Header="标注" Click="Edit_Click" />
+                                <MenuItem Header="贴到桌面" Click="Pin_Click" />
+                                <Separator />
+                                <MenuItem Header="挂到晾衣绳" Click="Promote_Click" />
+                            </ContextMenu>
+                        </Border.ContextMenu>
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="132" />
+                                <RowDefinition Height="52" />
+                            </Grid.RowDefinitions>
+                            <Border Background="#E9EDE8" ClipToBounds="True">
+                                <Image Source="{Binding Thumbnail}"
+                                       Stretch="UniformToFill" />
+                            </Border>
+                            <Grid Grid.Row="1" Margin="11,7">
+                                <TextBlock Foreground="#5C645D"
+                                           FontSize="10"
+                                           Text="{Binding ModifiedText}" />
+                                <TextBlock HorizontalAlignment="Right"
+                                           Foreground="#8A918A"
+                                           FontSize="9"
+                                           Text="{Binding Dimensions}" />
+                                <TextBlock Margin="0,18,0,0"
+                                           Foreground="#8A918A"
+                                           FontSize="9"
+                                           Text="{Binding SourceText}" />
+                            </Grid>
+                        </Grid>
+                    </Border>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+    </Grid>
+</Window>

@@ -1,0 +1,175 @@
+<Window x:Class="LiangTu.App.Windows.RopeWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="晾图"
+        Width="960"
+        Height="6"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        Topmost="True"
+        WindowStartupLocation="Manual"
+        FontFamily="Microsoft YaHei UI"
+        UseLayoutRounding="True"
+        MouseEnter="Window_MouseEnter"
+        MouseLeftButtonDown="Window_MouseLeftButtonDown">
+    <Grid x:Name="RootGrid">
+        <Border x:Name="ExpandedSurface"
+                Height="178"
+                VerticalAlignment="Top"
+                Background="#F7F8F5"
+                BorderBrush="#D9DED8"
+                BorderThickness="0,0,0,1"
+                CornerRadius="0,0,12,12"
+                ClipToBounds="True">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="20"
+                                  Direction="270"
+                                  ShadowDepth="6"
+                                  Opacity="0.12"
+                                  Color="#26372D" />
+            </Border.Effect>
+            <Grid Margin="22,14,22,14" AllowDrop="True"
+                  Drop="ExpandedSurface_Drop"
+                  DragOver="ExpandedSurface_DragOver">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="26" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <Grid>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Foreground="#263129"
+                                   FontSize="13"
+                                   FontWeight="SemiBold"
+                                   Text="晾衣绳" />
+                        <TextBlock x:Name="CountText"
+                                   Margin="9,0,0,0"
+                                   Foreground="#7A817A"
+                                   FontSize="11"
+                                   VerticalAlignment="Center" />
+                    </StackPanel>
+                    <TextBlock x:Name="EmptyText"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center"
+                               Foreground="#858C85"
+                               FontSize="12"
+                               Text="暂无图片"
+                               Visibility="Collapsed" />
+                </Grid>
+
+                <ListBox x:Name="RopeList"
+                         Grid.Row="1"
+                         Background="Transparent"
+                         BorderThickness="0"
+                         Padding="0"
+                         ScrollViewer.HorizontalScrollBarVisibility="Hidden"
+                         ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                         SelectionMode="Single"
+                         PreviewMouseLeftButtonDown="RopeList_PreviewMouseLeftButtonDown"
+                         PreviewMouseLeftButtonUp="RopeList_PreviewMouseLeftButtonUp"
+                         PreviewMouseMove="RopeList_PreviewMouseMove"
+                         KeyDown="RopeList_KeyDown">
+                    <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="Margin" Value="0,0,10,0" />
+                            <Setter Property="Padding" Value="0" />
+                            <Setter Property="Background" Value="Transparent" />
+                            <Setter Property="BorderThickness" Value="0" />
+                            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListBoxItem">
+                                        <Border x:Name="SelectionBorder"
+                                                Padding="2"
+                                                CornerRadius="9"
+                                                Background="Transparent"
+                                                BorderBrush="Transparent"
+                                                BorderThickness="1">
+                                            <ContentPresenter />
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsSelected" Value="True">
+                                                <Setter TargetName="SelectionBorder"
+                                                        Property="BorderBrush"
+                                                        Value="#6C8876" />
+                                            </Trigger>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="SelectionBorder"
+                                                        Property="Background"
+                                                        Value="#E9EDE8" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Border Width="132"
+                                    Height="116"
+                                    Background="#FFFFFF"
+                                    BorderBrush="#DDE1DC"
+                                    BorderThickness="1"
+                                    CornerRadius="8"
+                                    ClipToBounds="True">
+                                <Border.ContextMenu>
+                                    <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}"
+                                                 Opened="ItemContextMenu_Opened"
+                                                 Closed="ItemContextMenu_Closed">
+                                        <MenuItem Header="复制"
+                                                  Click="CopyMenuItem_Click" />
+                                        <MenuItem Header="预览"
+                                                  Click="PreviewMenuItem_Click" />
+                                        <MenuItem Header="标注"
+                                                  Click="EditMenuItem_Click" />
+                                        <Separator />
+                                        <MenuItem Header="从晾衣绳移除"
+                                                  Click="RemoveMenuItem_Click" />
+                                    </ContextMenu>
+                                </Border.ContextMenu>
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="84" />
+                                        <RowDefinition Height="*" />
+                                    </Grid.RowDefinitions>
+                                    <Border Background="#EDF0EC" ClipToBounds="True">
+                                        <Image Source="{Binding Thumbnail}"
+                                               Stretch="UniformToFill" />
+                                    </Border>
+                                    <Grid Grid.Row="1" Margin="9,0,9,0">
+                                        <TextBlock VerticalAlignment="Center"
+                                                   Foreground="#596159"
+                                                   FontSize="10"
+                                                   Text="{Binding DisplayTime}" />
+                                        <TextBlock HorizontalAlignment="Right"
+                                                   VerticalAlignment="Center"
+                                                   Foreground="#8B918B"
+                                                   FontSize="9"
+                                                   Text="{Binding Dimensions}" />
+                                    </Grid>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </Grid>
+        </Border>
+
+        <Border x:Name="HotZone"
+                Height="4"
+                VerticalAlignment="Top"
+                Background="#58705F"
+                CornerRadius="0,0,2,2"
+                Opacity="0.72" />
+    </Grid>
+</Window>
