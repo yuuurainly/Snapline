@@ -12,6 +12,8 @@ public sealed class AppSettings
 
     public int AutoHideSeconds { get; set; } = 120;
 
+    public bool RopeAnimationEnabled { get; set; } = true;
+
     public string RegionHotkey { get; set; } = "Alt+S";
 
     public string WindowHotkey { get; set; } = "F1";

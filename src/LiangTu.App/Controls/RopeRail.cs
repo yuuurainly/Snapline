@@ -17,6 +17,12 @@ public sealed class RopeRail : FrameworkElement
         typeof(RopeRail),
         new FrameworkPropertyMetadata(Brushes.Black, FrameworkPropertyMetadataOptions.AffectsRender));
 
+    public static readonly DependencyProperty SagProperty = DependencyProperty.Register(
+        nameof(Sag),
+        typeof(double),
+        typeof(RopeRail),
+        new FrameworkPropertyMetadata(4.5d, FrameworkPropertyMetadataOptions.AffectsRender));
+
     public Brush Stroke
     {
         get => (Brush)GetValue(StrokeProperty);
@@ -29,6 +35,12 @@ public sealed class RopeRail : FrameworkElement
         set => SetValue(ShadowBrushProperty, value);
     }
 
+    public double Sag
+    {
+        get => (double)GetValue(SagProperty);
+        set => SetValue(SagProperty, value);
+    }
+
     protected override void OnRender(DrawingContext drawingContext)
     {
         base.OnRender(drawingContext);
@@ -39,17 +51,19 @@ public sealed class RopeRail : FrameworkElement
 
         var width = ActualWidth;
         var top = ActualHeight * 0.36;
-        var sag = Math.Min(5, ActualHeight * 0.18);
-        var shadowGeometry = CreateCurve(width, top + 1.1, sag);
+        var sag = Math.Clamp(Sag, 0.5, Math.Max(0.5, ActualHeight - top - 2));
+        var shadowGeometry = CreateCurve(width, top + 1.2, sag + 0.4);
         var mainGeometry = CreateCurve(width, top, sag);
 
+        drawingContext.PushOpacity(0.38);
         drawingContext.DrawGeometry(
             null,
-            new Pen(ShadowBrush, 1.2) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round },
+            new Pen(ShadowBrush, 2.8) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round },
             shadowGeometry);
+        drawingContext.Pop();
         drawingContext.DrawGeometry(
             null,
-            new Pen(Stroke, 1) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round },
+            new Pen(Stroke, 1.4) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round },
             mainGeometry);
     }
 

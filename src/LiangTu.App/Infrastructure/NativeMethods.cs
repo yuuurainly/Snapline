@@ -12,6 +12,7 @@ internal static class NativeMethods
     internal const int MonitorDefaultToNearest = 2;
     internal const int DwmwaExtendedFrameBounds = 9;
     internal const int WsExToolwindow = 0x00000080;
+    internal const int WsExNoactivate = 0x08000000;
     internal const uint ModAlt = 0x0001;
     internal const uint ModControl = 0x0002;
     internal const uint ModShift = 0x0004;
@@ -97,14 +98,14 @@ internal static class NativeMethods
     internal static extern uint GetWindowThreadProcessId(nint window, out uint processId);
 
     [DllImport("user32.dll")]
-    internal static extern uint GetDoubleClickTime();
-
-    [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool EnumWindows(EnumWindowsProc callback, nint parameter);
 
     [DllImport("user32.dll")]
     internal static extern int GetWindowLong(nint window, int index);
+
+    [DllImport("user32.dll")]
+    internal static extern int SetWindowLong(nint window, int index, int newStyle);
 
     [DllImport("dwmapi.dll")]
     internal static extern int DwmGetWindowAttribute(

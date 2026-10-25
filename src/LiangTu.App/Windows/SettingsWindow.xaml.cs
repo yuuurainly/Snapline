@@ -19,6 +19,7 @@ public partial class SettingsWindow : Window
         AutoHideSecondsBox.Text = current.AutoHideSeconds.ToString();
         AutoHideCheck.IsChecked = current.AutoHide;
         AutoCollectCheck.IsChecked = current.AutoCollect;
+        RopeAnimationCheck.IsChecked = current.RopeAnimationEnabled;
         StartupCheck.IsChecked = current.StartWithWindows;
         AutoHideSecondsBox.IsEnabled = current.AutoHide;
         Loaded += SettingsWindow_Loaded;
@@ -74,6 +75,7 @@ public partial class SettingsWindow : Window
         candidate.AutoHideSeconds = seconds;
         candidate.AutoHide = AutoHideCheck.IsChecked == true;
         candidate.AutoCollect = AutoCollectCheck.IsChecked == true;
+        candidate.RopeAnimationEnabled = RopeAnimationCheck.IsChecked == true;
         candidate.StartWithWindows = StartupCheck.IsChecked == true;
         candidate.Normalize();
 

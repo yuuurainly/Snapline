@@ -26,6 +26,7 @@ V1 核心功能基线，2026-10-25。
 - NuGet 包版本集中在 `Directory.Packages.props` 管理。
 - SQLite 使用 Microsoft 维护的 `Microsoft.Data.Sqlite`，版本集中管理，数据库通过 `user_version` 执行渐进迁移。
 - 视觉令牌集中在 `Themes/LiangTuTheme.xaml`；窗口只定义自身布局，不复制全局色彩、圆角和阴影。
+- 晾衣绳由透明内容窗口与独立顶边热区窗口组成；内容窗口通过真实 `Top` 坐标动画完成垂落，图片圆角由 `RoundedImage` 自绘裁切。
 
 ### 核心边界
 

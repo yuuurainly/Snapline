@@ -21,7 +21,7 @@ public sealed class RopeAutoHideStateMachineTests
     }
 
     [TestMethod]
-    public void Interaction_PausesAndPreservesRemainingTime()
+    public void Interaction_PausesAndRestartsFullTimer()
     {
         var state = new RopeAutoHideStateMachine();
         state.Show(Start);
@@ -30,8 +30,8 @@ public sealed class RopeAutoHideStateMachineTests
         Assert.IsFalse(state.Tick(Start + TimeSpan.FromMinutes(10)));
 
         state.EndInteraction(Start + TimeSpan.FromMinutes(10));
-        Assert.IsFalse(state.Tick(Start + TimeSpan.FromMinutes(11) + TimeSpan.FromSeconds(14)));
-        Assert.IsTrue(state.Tick(Start + TimeSpan.FromMinutes(11) + TimeSpan.FromSeconds(15)));
+        Assert.IsFalse(state.Tick(Start + TimeSpan.FromMinutes(11) + TimeSpan.FromSeconds(59)));
+        Assert.IsTrue(state.Tick(Start + TimeSpan.FromMinutes(12)));
     }
 
     [TestMethod]
@@ -47,8 +47,8 @@ public sealed class RopeAutoHideStateMachineTests
         Assert.IsFalse(state.Tick(Start + TimeSpan.FromMinutes(5)));
 
         state.EndInteraction(Start + TimeSpan.FromMinutes(5));
-        Assert.IsFalse(state.Tick(Start + TimeSpan.FromMinutes(5) + TimeSpan.FromSeconds(6)));
-        Assert.IsTrue(state.Tick(Start + TimeSpan.FromMinutes(5) + TimeSpan.FromSeconds(7)));
+        Assert.IsFalse(state.Tick(Start + TimeSpan.FromMinutes(5) + TimeSpan.FromSeconds(9)));
+        Assert.IsTrue(state.Tick(Start + TimeSpan.FromMinutes(5) + TimeSpan.FromSeconds(10)));
     }
 
     [TestMethod]

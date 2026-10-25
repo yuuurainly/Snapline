@@ -4,7 +4,6 @@ public sealed class RopeAutoHideStateMachine
 {
     private int _interactionDepth;
     private DateTimeOffset? _deadline;
-    private TimeSpan _remaining;
 
     public RopeAutoHideStateMachine(bool autoHideEnabled = true, TimeSpan? autoHideDelay = null)
     {
@@ -15,7 +14,6 @@ public sealed class RopeAutoHideStateMachine
             throw new ArgumentOutOfRangeException(nameof(autoHideDelay));
         }
 
-        _remaining = AutoHideDelay;
     }
 
     public bool AutoHideEnabled { get; private set; }
@@ -29,7 +27,6 @@ public sealed class RopeAutoHideStateMachine
     public void Show(DateTimeOffset now)
     {
         IsVisible = true;
-        _remaining = AutoHideDelay;
         _deadline = AutoHideEnabled && _interactionDepth == 0 ? now + AutoHideDelay : null;
     }
 
@@ -37,18 +34,11 @@ public sealed class RopeAutoHideStateMachine
     {
         IsVisible = false;
         _deadline = null;
-        _remaining = AutoHideDelay;
     }
 
     public void BeginInteraction(DateTimeOffset now)
     {
-        if (_interactionDepth == 0 && IsVisible && AutoHideEnabled && _deadline is not null)
-        {
-            var remaining = _deadline.Value - now;
-            _remaining = remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero;
-            _deadline = null;
-        }
-
+        _deadline = null;
         _interactionDepth++;
     }
 
@@ -62,7 +52,7 @@ public sealed class RopeAutoHideStateMachine
         _interactionDepth--;
         if (_interactionDepth == 0 && IsVisible && AutoHideEnabled)
         {
-            _deadline = now + _remaining;
+            _deadline = now + AutoHideDelay;
         }
     }
 
@@ -82,20 +72,13 @@ public sealed class RopeAutoHideStateMachine
         AutoHideEnabled = enabled;
         if (!enabled)
         {
-            if (_deadline is not null)
-            {
-                var remaining = _deadline.Value - now;
-                _remaining = remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero;
-            }
-
             _deadline = null;
             return;
         }
 
         if (IsVisible && _interactionDepth == 0)
         {
-            _remaining = _remaining <= TimeSpan.Zero ? AutoHideDelay : _remaining;
-            _deadline = now + _remaining;
+            _deadline = now + AutoHideDelay;
         }
     }
 }

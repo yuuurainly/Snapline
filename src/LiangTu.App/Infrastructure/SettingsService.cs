@@ -83,6 +83,7 @@ public sealed class SettingsService : AppSettingsAccessor
         target.AutoCollect = source.AutoCollect;
         target.AutoHide = source.AutoHide;
         target.AutoHideSeconds = source.AutoHideSeconds;
+        target.RopeAnimationEnabled = source.RopeAnimationEnabled;
         target.RegionHotkey = source.RegionHotkey;
         target.WindowHotkey = source.WindowHotkey;
         target.PinHotkey = source.PinHotkey;

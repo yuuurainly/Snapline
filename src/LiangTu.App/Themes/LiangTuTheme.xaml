@@ -20,8 +20,8 @@
     <Color x:Key="Color.AccentHover">#68B3A3</Color>
     <Color x:Key="Color.AccentPressed">#5AA293</Color>
     <Color x:Key="Color.AccentSoft">#E7F3EF</Color>
-    <Color x:Key="Color.Rope">#D2D0C4</Color>
-    <Color x:Key="Color.RopeShadow">#6E746F</Color>
+    <Color x:Key="Color.Rope">#E1DFD4</Color>
+    <Color x:Key="Color.RopeShadow">#68706B</Color>
     <Color x:Key="Color.Danger">#B65F5F</Color>
     <Color x:Key="Color.White">#FFFFFF</Color>
 
@@ -51,12 +51,23 @@
     <SolidColorBrush x:Key="WhiteBrush" Color="{StaticResource Color.White}" />
     <SolidColorBrush x:Key="WhiteHairlineBrush" Color="#55FFFFFF" />
     <SolidColorBrush x:Key="OverlayHitTestBrush" Color="#01FFFFFF" />
+    <SolidColorBrush x:Key="HotZoneHitBrush" Color="#01000000" />
     <SolidColorBrush x:Key="ScreenDimBrush" Color="#44000000" />
     <SolidColorBrush x:Key="ScreenSelectionFillBrush" Color="#10171A17" />
     <SolidColorBrush x:Key="WindowHighlightFillBrush" Color="#12000000" />
     <SolidColorBrush x:Key="DarkHoverBrush" Color="#16FFFFFF" />
     <SolidColorBrush x:Key="DarkSelectionBrush" Color="#2277BFB0" />
+    <SolidColorBrush x:Key="FloatingPillBrush" Color="#B8252A30" />
+    <SolidColorBrush x:Key="FloatingPillBorderBrush" Color="#38FFFFFF" />
+    <SolidColorBrush x:Key="CardEdgeBrush" Color="#D9FFFFFF" />
     <SolidColorBrush x:Key="TransparentBrush" Color="Transparent" />
+    <LinearGradientBrush x:Key="ClothespinBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Offset="0" Color="#F8F8F3" />
+        <GradientStop Offset="0.58" Color="#E1E4DF" />
+        <GradientStop Offset="1" Color="#C8CDC8" />
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="ClothespinGrooveBrush" Color="#66808580" />
+    <SolidColorBrush x:Key="ClothespinSeamBrush" Color="#55808580" />
 
     <FontFamily x:Key="DisplayFont">Segoe UI Variable Display, Microsoft YaHei UI</FontFamily>
     <FontFamily x:Key="TextFont">Segoe UI Variable Text, Microsoft YaHei UI</FontFamily>
@@ -98,6 +109,20 @@
                       ShadowDepth="6"
                       Opacity="0.17"
                       Color="#161D19"
+                      x:Shared="False" />
+    <DropShadowEffect x:Key="RopeCardShadow"
+                      BlurRadius="18"
+                      Direction="270"
+                      ShadowDepth="5"
+                      Opacity="0.20"
+                      Color="#111713"
+                      x:Shared="False" />
+    <DropShadowEffect x:Key="HotZoneShadow"
+                      BlurRadius="5"
+                      Direction="270"
+                      ShadowDepth="1"
+                      Opacity="0.25"
+                      Color="#101713"
                       x:Shared="False" />
 
     <Style x:Key="BaseWindowStyle" TargetType="{x:Type Window}">
