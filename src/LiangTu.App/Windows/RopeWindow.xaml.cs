@@ -742,12 +742,10 @@ public partial class RopeWindow : Window
             data.SetData(
                 "Preferred DropEffect",
                 new MemoryStream(BitConverter.GetBytes(1)));
-            TraceUi($"Drag start: {_pressedItem.Item.Image.FilePath}");
-            var dragResult = DragDrop.DoDragDrop(
+            DragDrop.DoDragDrop(
                 RopeList,
                 data,
                 DragDropEffects.Copy);
-            TraceUi($"Drag end: {dragResult}");
         }
         finally
         {
@@ -1118,26 +1116,6 @@ public partial class RopeWindow : Window
         return Path.GetExtension(path).ToLowerInvariant() is ".png" or ".jpg" or ".jpeg" or ".bmp" or ".gif" or ".tif" or ".tiff";
     }
 
-    private static void TraceUi(string message)
-    {
-        if (!string.Equals(
-                Environment.GetEnvironmentVariable("LIANGTU_STARTUP_TRACE"),
-                "1",
-                StringComparison.Ordinal))
-        {
-            return;
-        }
-
-        try
-        {
-            File.AppendAllText(
-                Path.Combine(Path.GetTempPath(), "LiangTu-startup-trace.log"),
-                $"[DEBUG-9021] {DateTimeOffset.Now:O} {message}{Environment.NewLine}");
-        }
-        catch (IOException)
-        {
-        }
-    }
 }
 
 public sealed record RopeDetachRequest(
