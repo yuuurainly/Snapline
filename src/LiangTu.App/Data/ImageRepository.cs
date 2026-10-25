@@ -300,6 +300,24 @@ public sealed class ImageRepository
         command.ExecuteNonQuery();
     }
 
+    public void RemoveAssetFromRope(Guid imageId)
+    {
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM rope_items WHERE image_id = $imageId;";
+        command.Parameters.AddWithValue("$imageId", imageId.ToString("D"));
+        command.ExecuteNonQuery();
+    }
+
+    public void DeleteAsset(Guid imageId)
+    {
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM image_assets WHERE id = $id;";
+        command.Parameters.AddWithValue("$id", imageId.ToString("D"));
+        command.ExecuteNonQuery();
+    }
+
     public void UpdateAssetContent(
         Guid assetId,
         string contentHash,

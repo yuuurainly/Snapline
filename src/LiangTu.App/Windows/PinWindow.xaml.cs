@@ -11,19 +11,25 @@ public partial class PinWindow : Window
 {
     private readonly DispatcherTimer _saveTimer;
     private readonly DateTimeOffset _createdAt;
+    private readonly bool _showReturnToRope;
     private bool _savingEnabled;
 
     public PinWindow(
         Guid pinId,
         Guid? imageId,
         BitmapSource image,
-        PinInstanceState? restoredState = null)
+        PinInstanceState? restoredState = null,
+        bool showReturnToRope = false)
     {
         Id = pinId;
         ImageId = imageId;
+        _showReturnToRope = showReturnToRope;
         _createdAt = restoredState?.CreatedAt ?? DateTimeOffset.UtcNow;
         InitializeComponent();
         PinImage.Source = image;
+        ReturnPinButton.Visibility = showReturnToRope
+            ? Visibility.Visible
+            : Visibility.Collapsed;
 
         var width = restoredState?.Width ?? Math.Min(640, Math.Max(260, image.PixelWidth / 1.5));
         var height = restoredState?.Height ?? Math.Min(520, Math.Max(180, image.PixelHeight / 1.5));
@@ -56,6 +62,8 @@ public partial class PinWindow : Window
 
     public event EventHandler? PinStateChanged;
 
+    public event EventHandler? ReturnToRopeRequested;
+
     public Guid Id { get; }
 
     public Guid? ImageId { get; }
@@ -80,7 +88,9 @@ public partial class PinWindow : Window
     public void UpdateStatus()
     {
         TopmostMenuItem.IsChecked = Topmost;
-        PinStatusText.Text = $"贴图 · {Math.Round(Opacity * 100)}%";
+        PinStatusText.Text = _showReturnToRope
+            ? $"已取下 · {Math.Round(Opacity * 100)}%"
+            : $"贴图 · {Math.Round(Opacity * 100)}%";
     }
 
     private void PinImage_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -124,6 +134,11 @@ public partial class PinWindow : Window
     private void CloseButton_Click(object sender, RoutedEventArgs e)
     {
         Close();
+    }
+
+    private void ReturnPinButton_Click(object sender, RoutedEventArgs e)
+    {
+        ReturnToRopeRequested?.Invoke(this, EventArgs.Empty);
     }
 
     private void CloseMenuItem_Click(object sender, RoutedEventArgs e)

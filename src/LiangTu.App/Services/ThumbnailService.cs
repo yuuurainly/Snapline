@@ -20,6 +20,31 @@ public sealed class ThumbnailService
         return Task.Run(() => GetThumbnail(asset));
     }
 
+    public void DeleteCachedThumbnails(Guid imageId)
+    {
+        if (!Directory.Exists(_thumbnailDirectory))
+        {
+            return;
+        }
+
+        foreach (var path in Directory.EnumerateFiles(
+                     _thumbnailDirectory,
+                     $"{imageId:N}-*",
+                     SearchOption.TopDirectoryOnly))
+        {
+            try
+            {
+                File.Delete(path);
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
+        }
+    }
+
     private BitmapSource GetThumbnail(ImageAsset asset)
     {
         Directory.CreateDirectory(_thumbnailDirectory);

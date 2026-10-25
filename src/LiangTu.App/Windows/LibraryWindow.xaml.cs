@@ -53,6 +53,7 @@ public partial class LibraryWindow : Window
             AssetList.ItemsSource = viewModels;
             CountText.Text = viewModels.Count.ToString();
             EmptyText.Visibility = viewModels.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            UpdateSelectionState();
         }
         catch (Exception ex)
         {
@@ -69,6 +70,54 @@ public partial class LibraryWindow : Window
         if (AssetList.SelectedItem is LibraryImageViewModel item)
         {
             PreviewRequested?.Invoke(this, item.Asset);
+        }
+    }
+
+    private void AssetList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        UpdateSelectionState();
+    }
+
+    private void AssetList_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Delete)
+        {
+            DeleteSelected_Click(sender, new RoutedEventArgs());
+            e.Handled = true;
+        }
+    }
+
+    private async void DeleteSelected_Click(object sender, RoutedEventArgs e)
+    {
+        var selected = AssetList.SelectedItems
+            .OfType<LibraryImageViewModel>()
+            .Select(item => item.Asset)
+            .ToList();
+        if (selected.Count == 0)
+        {
+            return;
+        }
+
+        var confirmation = System.Windows.MessageBox.Show(
+            this,
+            $"删除选中的 {selected.Count} 张图片？此操作不可恢复。",
+            "删除图片",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning);
+        if (confirmation != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        try
+        {
+            var deletedCount = await _library.DeleteAssetsAsync(selected);
+            ToastRequested?.Invoke(this, $"已删除 {deletedCount} 张图片");
+            await RefreshAsync();
+        }
+        catch (Exception ex)
+        {
+            ToastRequested?.Invoke(this, $"删除失败：{ex.Message}");
         }
     }
 
@@ -127,5 +176,13 @@ public partial class LibraryWindow : Window
     private void Library_AssetUpdated(object? sender, ImageAsset e)
     {
         Dispatcher.InvokeAsync(async () => await RefreshAsync());
+    }
+
+    private void UpdateSelectionState()
+    {
+        var selectedCount = AssetList.SelectedItems.Count;
+        SelectionText.Text = selectedCount == 0 ? string.Empty : $"已选 {selectedCount}";
+        DeleteSelectedButton.IsEnabled = selectedCount > 0;
+        DeleteSelectedButton.Content = selectedCount > 1 ? $"删除 {selectedCount}" : "删除";
     }
 }

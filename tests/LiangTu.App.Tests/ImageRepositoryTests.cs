@@ -79,6 +79,45 @@ public sealed class ImageRepositoryTests
         }
     }
 
+    [TestMethod]
+    public void DeletingAsset_CascadesRopeAndDetachesPins()
+    {
+        var directory = CreateTemporaryDirectory();
+        var databasePath = Path.Combine(directory, "liangtu.db");
+        try
+        {
+            var repository = new ImageRepository(databasePath);
+            repository.Initialize();
+            var asset = CreateAsset(Guid.NewGuid(), "delete.png", "delete-hash");
+            repository.InsertAsset(asset);
+            repository.PromoteToRope(asset.Id);
+            var pin = new PinInstanceState(
+                Guid.NewGuid(),
+                asset.Id,
+                80,
+                60,
+                320,
+                220,
+                1,
+                true,
+                DateTimeOffset.UtcNow);
+            repository.UpsertPin(pin);
+
+            repository.DeleteAsset(asset.Id);
+
+            Assert.IsEmpty(repository.GetAssets());
+            Assert.IsEmpty(repository.GetRopeItems());
+            var remainingPin = repository.GetPinInstances().Single();
+            Assert.AreEqual(pin.Id, remainingPin.Id);
+            Assert.IsNull(remainingPin.ImageId);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     private static void CreateVersionOneDatabase(string databasePath)
     {
         using var connection = new SqliteConnection($"Data Source={databasePath}");

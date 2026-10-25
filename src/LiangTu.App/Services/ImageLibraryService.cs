@@ -30,6 +30,8 @@ public sealed class ImageLibraryService
 
     public event EventHandler<ImageAsset>? AssetUpdated;
 
+    public event EventHandler<ImageAsset>? AssetDeleted;
+
     public Task InitializeAsync()
     {
         return Task.Run(_repository.Initialize);
@@ -126,6 +128,46 @@ public sealed class ImageLibraryService
     {
         await Task.Run(() => _repository.RemoveFromRope(ropeItemId));
         RopeChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    public async Task RemoveAssetFromRopeAsync(Guid imageId)
+    {
+        await Task.Run(() => _repository.RemoveAssetFromRope(imageId));
+        RopeChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    public async Task<int> DeleteAssetsAsync(IReadOnlyCollection<ImageAsset> assets)
+    {
+        if (assets.Count == 0)
+        {
+            return 0;
+        }
+
+        await _importGate.WaitAsync();
+        try
+        {
+            await Task.Run(() =>
+            {
+                foreach (var asset in assets)
+                {
+                    _repository.DeleteAsset(asset.Id);
+                    TryDelete(asset.FilePath);
+                    _thumbnails.DeleteCachedThumbnails(asset.Id);
+                }
+            });
+
+            foreach (var asset in assets)
+            {
+                AssetDeleted?.Invoke(this, asset);
+            }
+
+            RopeChanged?.Invoke(this, EventArgs.Empty);
+            return assets.Count;
+        }
+        finally
+        {
+            _importGate.Release();
+        }
     }
 
     public async Task PromoteToRopeAsync(ImageAsset asset)
@@ -359,6 +401,9 @@ public sealed class ImageLibraryService
             }
         }
         catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
         {
         }
     }

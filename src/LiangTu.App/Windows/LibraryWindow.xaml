@@ -37,6 +37,21 @@
                            Style="{StaticResource CaptionStyle}"
                            Text="本机图片" />
             </StackPanel>
+            <StackPanel HorizontalAlignment="Right"
+                        VerticalAlignment="Center"
+                        Orientation="Horizontal">
+                <TextBlock x:Name="SelectionText"
+                           Margin="0,0,12,0"
+                           VerticalAlignment="Center"
+                           Style="{StaticResource CaptionStyle}" />
+                <Button x:Name="DeleteSelectedButton"
+                        Width="96"
+                        Foreground="{StaticResource DangerBrush}"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        IsEnabled="False"
+                        Click="DeleteSelected_Click"
+                        Content="删除" />
+            </StackPanel>
         </Grid>
 
         <Border Grid.Row="1"
@@ -49,6 +64,9 @@
                          Background="Transparent"
                          BorderThickness="0"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         SelectionMode="Extended"
+                         SelectionChanged="AssetList_SelectionChanged"
+                         KeyDown="AssetList_KeyDown"
                          MouseDoubleClick="AssetList_MouseDoubleClick">
                     <ListBox.ItemsPanel>
                         <ItemsPanelTemplate>

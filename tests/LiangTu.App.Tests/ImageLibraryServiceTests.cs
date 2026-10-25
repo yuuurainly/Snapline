@@ -48,6 +48,41 @@ public sealed class ImageLibraryServiceTests
         });
     }
 
+    [TestMethod]
+    public async Task RemovingFromRope_KeepsImageInLibrary()
+    {
+        await WithLibraryAsync(async (library, imageDirectory) =>
+        {
+            var asset = await library.ImportBitmapAsync(
+                CreateBitmap(90, 60, Colors.DarkSlateBlue),
+                ImageSourceType.Clipboard);
+
+            await library.RemoveAssetFromRopeAsync(asset.Id);
+
+            Assert.IsEmpty(await library.GetRopeItemsAsync());
+            Assert.HasCount(1, await library.GetAssetsAsync());
+            Assert.IsTrue(File.Exists(asset.FilePath));
+        });
+    }
+
+    [TestMethod]
+    public async Task DeletingAssets_RemovesFilesAndDatabaseRecords()
+    {
+        await WithLibraryAsync(async (library, imageDirectory) =>
+        {
+            var asset = await library.ImportBitmapAsync(
+                CreateBitmap(90, 60, Colors.DarkGoldenrod),
+                ImageSourceType.FileImport);
+
+            var deletedCount = await library.DeleteAssetsAsync([asset]);
+
+            Assert.AreEqual(1, deletedCount);
+            Assert.IsEmpty(await library.GetAssetsAsync());
+            Assert.IsEmpty(await library.GetRopeItemsAsync());
+            Assert.IsFalse(File.Exists(asset.FilePath));
+        });
+    }
+
     private static async Task WithLibraryAsync(
         Func<ImageLibraryService, string, Task> test)
     {

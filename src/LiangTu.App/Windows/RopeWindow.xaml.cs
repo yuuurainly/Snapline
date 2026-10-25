@@ -24,20 +24,26 @@ public partial class RopeWindow : Window
     private readonly DispatcherTimer _hideTimer;
     private readonly DispatcherTimer _holdHintTimer;
     private readonly DispatcherTimer _longPressTimer;
+    private readonly HashSet<Guid> _knownRopeImageIds = [];
+    private readonly HashSet<Guid> _pendingHangImageIds = [];
     private RopeAutoHideStateMachine _visibility;
     private HwndSource? _source;
     private RopeImageViewModel? _pressedItem;
     private Point _pressPosition;
     private bool _dragging;
+    private bool _detaching;
     private bool _longPressTriggered;
     private bool _doubleClickTriggered;
-    private int _contextMenuDepth;
     private int _externalInteractionDepth;
     private int _hoverInteractionDepth;
     private int _animationVersion;
+    private bool _windowAnimationRunning;
+    private bool _hasLoadedRope;
     private bool _refreshInProgress;
     private bool _refreshRequested;
     private Border? _activeHoldHint;
+    private ListBoxItem? _dragContainer;
+    private TranslateTransform? _detachTransform;
     private double _visibleTop;
     private double _hiddenTop;
     private HotZoneWindow? _hotZone;
@@ -80,7 +86,7 @@ public partial class RopeWindow : Window
 
         _longPressTimer = new DispatcherTimer(DispatcherPriority.Input)
         {
-            Interval = TimeSpan.FromMilliseconds(650),
+            Interval = TimeSpan.FromMilliseconds(420),
         };
         _longPressTimer.Tick += LongPressTimer_Tick;
 
@@ -92,8 +98,6 @@ public partial class RopeWindow : Window
         _hotkeys.Pressed += Hotkeys_Pressed;
     }
 
-    public event EventHandler<ImageAsset>? PreviewRequested;
-
     public event EventHandler<ImageAsset>? EditRequested;
 
     public event EventHandler<string>? ToastRequested;
@@ -104,9 +108,9 @@ public partial class RopeWindow : Window
 
     public event EventHandler? PinClipboardRequested;
 
-    public event EventHandler? SettingsRequested;
-
     public event EventHandler? LibraryRequested;
+
+    public event EventHandler<RopeDetachRequest>? DetachRequested;
 
     public bool IsExpanded => _visibility.IsVisible;
 
@@ -131,6 +135,7 @@ public partial class RopeWindow : Window
         StopTopAnimation();
         Top = _hiddenTop;
         IsHitTestVisible = false;
+        _windowAnimationRunning = false;
         _hotZone?.SetContentVisible(false);
     }
 
@@ -201,11 +206,25 @@ public partial class RopeWindow : Window
         try
         {
             var items = await _library.GetRopeItemsAsync();
+            var newImageIds = _hasLoadedRope
+                ? items
+                    .Where(item => !_knownRopeImageIds.Contains(item.Image.Id))
+                    .Select(item => item.Image.Id)
+                    .ToList()
+                : [];
             var viewModels = new List<RopeImageViewModel>(items.Count);
             foreach (var item in items)
             {
                 var thumbnail = await _library.GetThumbnailAsync(item.Image);
                 viewModels.Add(new RopeImageViewModel(item, thumbnail));
+            }
+
+            _knownRopeImageIds.Clear();
+            _knownRopeImageIds.UnionWith(items.Select(item => item.Image.Id));
+            _hasLoadedRope = true;
+            foreach (var imageId in newImageIds)
+            {
+                _pendingHangImageIds.Add(imageId);
             }
 
             RopeList.ItemsSource = viewModels;
@@ -219,6 +238,8 @@ public partial class RopeWindow : Window
                     () => RopeList.ScrollIntoView(RopeList.SelectedItem),
                     DispatcherPriority.Background);
             }
+
+            await Dispatcher.InvokeAsync(PlayPendingHangAnimations, DispatcherPriority.Loaded);
         }
         catch (Exception ex)
         {
@@ -441,11 +462,14 @@ public partial class RopeWindow : Window
         StopTopAnimation();
         Top = _hiddenTop;
         IsHitTestVisible = true;
+        _windowAnimationRunning = true;
         _hotZone?.SetContentVisible(true);
 
         if (!ShouldAnimate)
         {
             Top = _visibleTop;
+            _windowAnimationRunning = false;
+            PlayPendingHangAnimations();
             return;
         }
 
@@ -477,6 +501,8 @@ public partial class RopeWindow : Window
             BeginAnimation(TopProperty, null);
             Top = _visibleTop;
             IsHitTestVisible = true;
+            _windowAnimationRunning = false;
+            PlayPendingHangAnimations();
         };
         BeginAnimation(TopProperty, topAnimation);
     }
@@ -485,11 +511,13 @@ public partial class RopeWindow : Window
     {
         StopTopAnimation();
         IsHitTestVisible = false;
+        _windowAnimationRunning = true;
 
         if (!ShouldAnimate)
         {
             Top = _hiddenTop;
             _hotZone?.SetContentVisible(false);
+            _windowAnimationRunning = false;
             return;
         }
 
@@ -511,6 +539,7 @@ public partial class RopeWindow : Window
             BeginAnimation(TopProperty, null);
             Top = _hiddenTop;
             _hotZone?.SetContentVisible(false);
+            _windowAnimationRunning = false;
         };
         BeginAnimation(TopProperty, topAnimation);
     }
@@ -521,14 +550,101 @@ public partial class RopeWindow : Window
         BeginAnimation(TopProperty, null);
     }
 
+    private void PlayPendingHangAnimations()
+    {
+        if (!IsLoaded
+            || !_visibility.IsVisible
+            || _windowAnimationRunning
+            || _pendingHangImageIds.Count == 0
+            || RopeList.Items.Count == 0)
+        {
+            return;
+        }
+
+        if (!ShouldAnimate)
+        {
+            _pendingHangImageIds.Clear();
+            return;
+        }
+
+        RopeList.UpdateLayout();
+        var animationIndex = 0;
+        foreach (var imageId in _pendingHangImageIds.ToList())
+        {
+            var item = RopeList.Items
+                .OfType<RopeImageViewModel>()
+                .FirstOrDefault(candidate => candidate.Id == imageId);
+            if (item is null
+                || RopeList.ItemContainerGenerator.ContainerFromItem(item) is not ListBoxItem container)
+            {
+                if (item is null)
+                {
+                    _pendingHangImageIds.Remove(imageId);
+                }
+
+                continue;
+            }
+
+            _pendingHangImageIds.Remove(imageId);
+            var delay = TimeSpan.FromMilliseconds(animationIndex++ * 45);
+            var transform = new TranslateTransform(0, -34);
+            container.RenderTransform = transform;
+            container.Opacity = 0;
+            container.IsHitTestVisible = false;
+
+            var dropAnimation = new DoubleAnimationUsingKeyFrames
+            {
+                BeginTime = delay,
+                Duration = TimeSpan.FromMilliseconds(380),
+                FillBehavior = FillBehavior.HoldEnd,
+            };
+            dropAnimation.KeyFrames.Add(new SplineDoubleKeyFrame(
+                3,
+                KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(270)),
+                new KeySpline(0.18, 0.86, 0.28, 1)));
+            dropAnimation.KeyFrames.Add(new SplineDoubleKeyFrame(
+                -1,
+                KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(330)),
+                new KeySpline(0.42, 0, 0.56, 1)));
+            dropAnimation.KeyFrames.Add(new EasingDoubleKeyFrame(
+                0,
+                KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(380)),
+                new CubicEase { EasingMode = EasingMode.EaseOut }));
+            dropAnimation.Completed += (_, _) =>
+            {
+                container.RenderTransform = null;
+                container.Opacity = 1;
+                container.IsHitTestVisible = true;
+            };
+
+            transform.BeginAnimation(TranslateTransform.YProperty, dropAnimation);
+            container.BeginAnimation(
+                OpacityProperty,
+                new DoubleAnimation(1, TimeSpan.FromMilliseconds(150))
+                {
+                    BeginTime = delay,
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+                });
+        }
+    }
+
     private void RopeList_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         _holdHintTimer.Stop();
         _longPressTimer.Stop();
         HideHoldHint();
         _dragging = false;
+        _detaching = false;
         _longPressTriggered = false;
         _doubleClickTriggered = e.ClickCount > 1;
+
+        if (FindTaggedAncestor(e.OriginalSource as DependencyObject, "Delete") is not null
+            || FindTaggedAncestor(e.OriginalSource as DependencyObject, "Detach") is not null)
+        {
+            _pressedItem = null;
+            return;
+        }
+
         _pressedItem = FindItem(e.OriginalSource as DependencyObject);
         _pressPosition = e.GetPosition(this);
 
@@ -542,7 +658,8 @@ public partial class RopeWindow : Window
         RopeList.Focus();
         if (_doubleClickTriggered)
         {
-            PreviewRequested?.Invoke(this, _pressedItem.Item.Image);
+            _holdHintTimer.Stop();
+            _longPressTimer.Stop();
             e.Handled = true;
             return;
         }
@@ -556,6 +673,14 @@ public partial class RopeWindow : Window
         _holdHintTimer.Stop();
         _longPressTimer.Stop();
         HideHoldHint();
+
+        if (_detaching)
+        {
+            CompleteDetach();
+            e.Handled = true;
+            return;
+        }
+
         if (_dragging || _longPressTriggered || _doubleClickTriggered || _pressedItem is null)
         {
             _pressedItem = null;
@@ -568,12 +693,23 @@ public partial class RopeWindow : Window
 
     private void RopeList_PreviewMouseMove(object sender, MouseEventArgs e)
     {
-        if (e.LeftButton != MouseButtonState.Pressed || _pressedItem is null || _dragging)
+        if (e.LeftButton != MouseButtonState.Pressed)
         {
             return;
         }
 
         var current = e.GetPosition(this);
+        if (_detaching)
+        {
+            UpdateDetachVisual(current);
+            return;
+        }
+
+        if (_pressedItem is null || _dragging)
+        {
+            return;
+        }
+
         if (Math.Abs(current.X - _pressPosition.X) < SystemParameters.MinimumHorizontalDragDistance
             && Math.Abs(current.Y - _pressPosition.Y) < SystemParameters.MinimumVerticalDragDistance)
         {
@@ -583,6 +719,13 @@ public partial class RopeWindow : Window
         _longPressTimer.Stop();
         _holdHintTimer.Stop();
         HideHoldHint();
+
+        if (_longPressTriggered)
+        {
+            BeginDetachDrag(current);
+            return;
+        }
+
         _dragging = true;
         _visibility.BeginInteraction(DateTimeOffset.UtcNow);
         var container = RopeList.ItemContainerGenerator.ContainerFromItem(_pressedItem) as ListBoxItem;
@@ -593,10 +736,16 @@ public partial class RopeWindow : Window
 
         try
         {
+            var data = new DataObject();
+            data.SetData(RopeDragFormat, _pressedItem.Item.Id);
+            data.SetData(DataFormats.FileDrop, new[] { _pressedItem.Item.Image.FilePath });
+            data.SetData(
+                "Preferred DropEffect",
+                new MemoryStream(BitConverter.GetBytes(1)));
             DragDrop.DoDragDrop(
                 RopeList,
-                new DataObject(RopeDragFormat, _pressedItem.Item.Id),
-                DragDropEffects.Move);
+                data,
+                DragDropEffects.Copy);
         }
         finally
         {
@@ -612,16 +761,20 @@ public partial class RopeWindow : Window
 
     private void LongPressTimer_Tick(object? sender, EventArgs e)
     {
-        _holdHintTimer.Stop();
-        HideHoldHint();
         _longPressTimer.Stop();
-        if (_pressedItem is null || _dragging)
+        _holdHintTimer.Stop();
+        if (_pressedItem is null || _dragging || _detaching)
         {
             return;
         }
 
         _longPressTriggered = true;
-        EditRequested?.Invoke(this, _pressedItem.Item.Image);
+        var container = RopeList.ItemContainerGenerator.ContainerFromItem(_pressedItem) as ListBoxItem;
+        var holdText = FindTemplateElement<TextBlock>(container, "HoldHintText");
+        if (holdText is not null)
+        {
+            holdText.Text = "拖动到桌面钉住";
+        }
     }
 
     private void HoldHintTimer_Tick(object? sender, EventArgs e)
@@ -645,6 +798,89 @@ public partial class RopeWindow : Window
             {
                 EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
             });
+    }
+
+    private void BeginDetachDrag(Point current)
+    {
+        if (_pressedItem is null)
+        {
+            return;
+        }
+
+        _dragging = true;
+        _detaching = true;
+        _visibility.BeginInteraction(DateTimeOffset.UtcNow);
+        _dragContainer = RopeList.ItemContainerGenerator.ContainerFromItem(_pressedItem) as ListBoxItem;
+        if (_dragContainer is not null)
+        {
+            _detachTransform = new TranslateTransform();
+            _dragContainer.RenderTransform = _detachTransform;
+            _dragContainer.Opacity = 0.82;
+        }
+
+        DetachHint.Visibility = Visibility.Visible;
+        RopeList.CaptureMouse();
+        UpdateDetachVisual(current);
+    }
+
+    private void UpdateDetachVisual(Point current)
+    {
+        if (_detachTransform is null)
+        {
+            return;
+        }
+
+        _detachTransform.X = current.X - _pressPosition.X;
+        _detachTransform.Y = current.Y - _pressPosition.Y;
+    }
+
+    private async void CompleteDetach()
+    {
+        var item = _pressedItem;
+        var releasePoint = Mouse.GetPosition(RopeContent);
+        RopeList.ReleaseMouseCapture();
+        DetachHint.Visibility = Visibility.Collapsed;
+        if (_dragContainer is not null)
+        {
+            _dragContainer.RenderTransform = null;
+            _dragContainer.Opacity = 1;
+        }
+
+        _dragContainer = null;
+        _detachTransform = null;
+        _detaching = false;
+        _dragging = false;
+        _pressedItem = null;
+        _visibility.EndInteraction(DateTimeOffset.UtcNow);
+
+        if (item is null)
+        {
+            return;
+        }
+
+        var insideRope = releasePoint.X >= 0
+                         && releasePoint.X <= RopeContent.ActualWidth
+                         && releasePoint.Y >= 0
+                         && releasePoint.Y <= RopeContent.ActualHeight;
+        var pulledDown = releasePoint.Y - _pressPosition.Y > 34;
+        if (insideRope && !pulledDown)
+        {
+            var target = FindItem(
+                RopeList.InputHitTest(Mouse.GetPosition(RopeList)) as DependencyObject);
+            if (target is not null && target.Id != item.Id)
+            {
+                await _library.MoveRopeItemAsync(
+                    item.Item.Id,
+                    RopeList.Items.IndexOf(target));
+            }
+
+            return;
+        }
+
+        var (screenX, screenY) = ScreenGeometry.GetCursorPosition();
+        DetachRequested?.Invoke(
+            this,
+            new RopeDetachRequest(item.Item.Image, screenX, screenY));
     }
 
     private void RopeList_KeyDown(object sender, KeyEventArgs e)
@@ -672,7 +908,7 @@ public partial class RopeWindow : Window
                 var target = FindItem(e.OriginalSource as DependencyObject);
                 var targetIndex = target is null ? RopeList.Items.Count - 1 : RopeList.Items.IndexOf(target);
                 await _library.MoveRopeItemAsync(ropeItemId, targetIndex);
-                e.Effects = DragDropEffects.Move;
+                e.Effects = DragDropEffects.Copy;
                 return;
             }
 
@@ -711,7 +947,7 @@ public partial class RopeWindow : Window
             }
 
             DropHint.Visibility = Visibility.Collapsed;
-            e.Effects = DragDropEffects.Move;
+            e.Effects = DragDropEffects.Copy;
         }
         else
         {
@@ -729,56 +965,6 @@ public partial class RopeWindow : Window
         DropHint.Visibility = Visibility.Collapsed;
     }
 
-    private void ItemContextMenu_Opened(object sender, RoutedEventArgs e)
-    {
-        _contextMenuDepth++;
-        if (_contextMenuDepth == 1)
-        {
-            _visibility.BeginInteraction(DateTimeOffset.UtcNow);
-        }
-    }
-
-    private void ItemContextMenu_Closed(object sender, RoutedEventArgs e)
-    {
-        _contextMenuDepth = Math.Max(0, _contextMenuDepth - 1);
-        if (_contextMenuDepth == 0)
-        {
-            _visibility.EndInteraction(DateTimeOffset.UtcNow);
-        }
-    }
-
-    private void CopyMenuItem_Click(object sender, RoutedEventArgs e)
-    {
-        if ((sender as FrameworkElement)?.DataContext is RopeImageViewModel item)
-        {
-            CopyItem(item);
-        }
-    }
-
-    private void PreviewMenuItem_Click(object sender, RoutedEventArgs e)
-    {
-        if ((sender as FrameworkElement)?.DataContext is RopeImageViewModel item)
-        {
-            PreviewRequested?.Invoke(this, item.Item.Image);
-        }
-    }
-
-    private void EditMenuItem_Click(object sender, RoutedEventArgs e)
-    {
-        if ((sender as FrameworkElement)?.DataContext is RopeImageViewModel item)
-        {
-            EditRequested?.Invoke(this, item.Item.Image);
-        }
-    }
-
-    private async void RemoveMenuItem_Click(object sender, RoutedEventArgs e)
-    {
-        if ((sender as FrameworkElement)?.DataContext is RopeImageViewModel item)
-        {
-            await _library.RemoveFromRopeAsync(item.Item.Id);
-        }
-    }
-
     private async void CopyItem(RopeImageViewModel item)
     {
         try
@@ -793,16 +979,79 @@ public partial class RopeWindow : Window
         }
     }
 
-    private void SettingsButton_Click(object sender, RoutedEventArgs e)
+    private async void DeleteButton_Click(object sender, RoutedEventArgs e)
     {
-        SettingsRequested?.Invoke(this, EventArgs.Empty);
+        if ((sender as FrameworkElement)?.DataContext is not RopeImageViewModel item)
+        {
+            return;
+        }
+
+        _holdHintTimer.Stop();
+        _longPressTimer.Stop();
+        HideHoldHint();
+        _pressedItem = null;
+        try
+        {
+            await _library.DeleteAssetsAsync([item.Item.Image]);
+            ToastRequested?.Invoke(this, "截图已删除");
+        }
+        catch (Exception ex)
+        {
+            ToastRequested?.Invoke(this, $"删除失败：{ex.Message}");
+        }
+
         e.Handled = true;
     }
 
-    private void LibraryButton_Click(object sender, RoutedEventArgs e)
+    private void Clothespin_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: RopeImageViewModel item })
+        {
+            return;
+        }
+
+        var (screenX, screenY) = ScreenGeometry.GetCursorPosition();
+        DetachRequested?.Invoke(
+            this,
+            new RopeDetachRequest(item.Item.Image, screenX, screenY));
+        e.Handled = true;
+    }
+
+    private void RopeImage_MouseRightButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: RopeImageViewModel item })
+        {
+            _holdHintTimer.Stop();
+            _longPressTimer.Stop();
+            HideHoldHint();
+            _pressedItem = null;
+            EditRequested?.Invoke(this, item.Item.Image);
+            e.Handled = true;
+        }
+    }
+
+    private void BasketButton_Click(object sender, RoutedEventArgs e)
     {
         LibraryRequested?.Invoke(this, EventArgs.Empty);
         e.Handled = true;
+    }
+
+    private static FrameworkElement? FindTaggedAncestor(
+        DependencyObject? source,
+        string tag)
+    {
+        while (source is not null)
+        {
+            if (source is FrameworkElement element
+                && string.Equals(element.Tag as string, tag, StringComparison.Ordinal))
+            {
+                return element;
+            }
+
+            source = VisualTreeHelper.GetParent(source);
+        }
+
+        return null;
     }
 
     private RopeImageViewModel? FindItem(DependencyObject? source)
@@ -867,3 +1116,8 @@ public partial class RopeWindow : Window
         return Path.GetExtension(path).ToLowerInvariant() is ".png" or ".jpg" or ".jpeg" or ".bmp" or ".gif" or ".tif" or ".tiff";
     }
 }
+
+public sealed record RopeDetachRequest(
+    ImageAsset Asset,
+    int ScreenX,
+    int ScreenY);

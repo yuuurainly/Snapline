@@ -14,6 +14,45 @@
         Topmost="True"
         WindowStartupLocation="Manual"
         Style="{StaticResource BaseWindowStyle}">
+    <Window.Resources>
+        <Style x:Key="GlassDeleteButtonStyle" TargetType="{x:Type Button}">
+            <Setter Property="Width" Value="22" />
+            <Setter Property="Height" Value="22" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Button}">
+                        <Border x:Name="CloseSurface"
+                                Background="{StaticResource GlassInnerBorderBrush}"
+                                BorderBrush="{StaticResource GlassOuterBorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="11">
+                            <TextBlock HorizontalAlignment="Center"
+                                       VerticalAlignment="Center"
+                                       FontFamily="{StaticResource TextFont}"
+                                       FontSize="14"
+                                       FontWeight="SemiBold"
+                                       Text="×" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="CloseSurface"
+                                        Property="Background"
+                                        Value="{StaticResource WhiteBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="CloseSurface" Property="Opacity" Value="0.7" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
     <Grid x:Name="RopeContent"
           Background="{x:Null}"
           AllowDrop="True"
@@ -27,7 +66,7 @@
                            IsHitTestVisible="False"
                            Stroke="{StaticResource RopeBrush}"
                            ShadowBrush="{StaticResource RopeShadowBrush}"
-                           Sag="7" />
+                           Sag="10" />
 
         <Border x:Name="IdentityPill"
                 Margin="16,4,0,0"
@@ -61,31 +100,70 @@
             </StackPanel>
         </Border>
 
-        <Border x:Name="UtilityPill"
-                Margin="0,4,16,0"
-                Padding="4,1"
+        <Button x:Name="BasketButton"
+                Width="62"
+                Height="58"
+                Margin="0,0,13,0"
                 HorizontalAlignment="Right"
                 VerticalAlignment="Top"
-                Background="{StaticResource FloatingPillBrush}"
-                BorderBrush="{StaticResource FloatingPillBorderBrush}"
-                BorderThickness="1"
-                CornerRadius="8"
-                Effect="{StaticResource FloatingControlShadow}"
                 Panel.ZIndex="2"
+                Background="Transparent"
+                BorderThickness="0"
+                Cursor="Hand"
+                ToolTip="图片库"
+                AutomationProperties.Name="打开图片库"
                 MouseEnter="InteractiveArea_MouseEnter"
-                MouseLeave="InteractiveArea_MouseLeave">
-            <StackPanel Orientation="Horizontal">
-                <Button Style="{StaticResource DarkQuietButtonStyle}"
-                        Click="LibraryButton_Click"
-                        Content="图片库" />
-                <Button Style="{StaticResource DarkQuietButtonStyle}"
-                        Click="SettingsButton_Click"
-                        Content="设置" />
-            </StackPanel>
-        </Border>
+                MouseLeave="InteractiveArea_MouseLeave"
+                Click="BasketButton_Click">
+            <Button.Template>
+                <ControlTemplate TargetType="{x:Type Button}">
+                    <Grid x:Name="BasketRoot">
+                        <Path Width="8"
+                              Height="17"
+                              HorizontalAlignment="Center"
+                              VerticalAlignment="Top"
+                              Fill="{StaticResource ClothespinBrush}"
+                              Stroke="{StaticResource ClothespinSeamBrush}"
+                              StrokeThickness="1"
+                              Data="M 2,1 L 6,1 L 6,16 L 2,16 Z" />
+                        <Border Width="42"
+                                Height="18"
+                                Margin="0,24,0,0"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Top"
+                                Background="{StaticResource SurfaceRaisedBrush}"
+                                BorderBrush="{StaticResource GlassOuterBorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="4" />
+                        <Path Width="48"
+                              Height="29"
+                              Margin="0,14,0,0"
+                              HorizontalAlignment="Center"
+                              VerticalAlignment="Top"
+                              Fill="{StaticResource ClothespinBrush}"
+                              Stroke="{StaticResource ClothespinSeamBrush}"
+                              StrokeThickness="1.2"
+                              Data="M 2,1 L 46,1 L 41,25 Q 24,31 7,25 Z" />
+                        <Path Width="42"
+                              Height="24"
+                              Margin="0,18,0,0"
+                              HorizontalAlignment="Center"
+                              VerticalAlignment="Top"
+                              Stroke="{StaticResource ClothespinGrooveBrush}"
+                              StrokeThickness="0.8"
+                              Data="M 4,1 L 38,1 M 3,8 L 39,8 M 5,16 L 37,16" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="BasketRoot" Property="Opacity" Value="0.92" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Button.Template>
+        </Button>
 
         <ListBox x:Name="RopeList"
-                 Margin="18,2,18,0"
+                 Margin="18,2,86,0"
                  VerticalAlignment="Top"
                  Background="{x:Null}"
                  BorderThickness="0"
@@ -127,7 +205,7 @@
                                     <Trigger Property="IsSelected" Value="True">
                                         <Setter TargetName="SelectionRing"
                                                 Property="BorderBrush"
-                                                Value="{StaticResource AccentBrush}" />
+                                                Value="{StaticResource GlassSelectionBrush}" />
                                         <Setter TargetName="SelectionRing"
                                                 Property="RenderTransform">
                                             <Setter.Value>
@@ -146,40 +224,32 @@
             </ListBox.ItemContainerStyle>
             <ListBox.ItemTemplate>
                 <DataTemplate>
-                    <Grid Width="148"
-                          Height="136"
+                    <Grid Width="{Binding FrameWidth}"
+                          Height="{Binding FrameHeight}"
                           MouseEnter="RopeCard_MouseEnter"
                           MouseLeave="RopeCard_MouseLeave">
-                        <Grid Width="132"
-                              Height="100"
-                              Margin="8,31,8,5"
-                              RenderTransformOrigin="0.5,0.5">
+                        <Grid Width="{Binding DisplayWidth}"
+                              Height="{Binding DisplayHeight}"
+                              Margin="8,31,8,5">
                             <controls:RoundedImage Source="{Binding Thumbnail}"
-                                                   CornerRadius="8"
-                                                   BorderThickness="1">
+                                                   Background="{StaticResource GlassFrameFillBrush}"
+                                                   CornerRadius="10"
+                                                   BorderBrush="{StaticResource GlassInnerBorderBrush}"
+                                                   OuterBorderBrush="{StaticResource GlassOuterBorderBrush}"
+                                                   HighlightBrush="{StaticResource GlassHighlightBrush}"
+                                                   BorderThickness="1.2"
+                                                   Stretch="Uniform"
+                                                   MouseRightButtonDown="RopeImage_MouseRightButtonDown">
                                 <controls:RoundedImage.Style>
                                     <Style TargetType="{x:Type controls:RoundedImage}">
-                                        <Setter Property="BorderBrush" Value="{StaticResource CardEdgeBrush}" />
                                         <Setter Property="Effect" Value="{StaticResource RopeCardShadow}" />
                                         <Style.Triggers>
                                             <Trigger Property="IsMouseOver" Value="True">
-                                                <Setter Property="BorderBrush" Value="{StaticResource WhiteBrush}" />
                                                 <Setter Property="Effect" Value="{StaticResource HoverCardShadow}" />
                                             </Trigger>
                                         </Style.Triggers>
                                     </Style>
                                 </controls:RoundedImage.Style>
-                                <ContextMenuService.ContextMenu>
-                                    <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}"
-                                                 Opened="ItemContextMenu_Opened"
-                                                 Closed="ItemContextMenu_Closed">
-                                        <MenuItem Header="复制" Click="CopyMenuItem_Click" />
-                                        <MenuItem Header="预览" Click="PreviewMenuItem_Click" />
-                                        <MenuItem Header="标注" Click="EditMenuItem_Click" />
-                                        <Separator />
-                                        <MenuItem Header="从晾衣绳移除" Click="RemoveMenuItem_Click" />
-                                    </ContextMenu>
-                                </ContextMenuService.ContextMenu>
                                 <ToolTipService.ToolTip>
                                     <StackPanel>
                                         <TextBlock FontWeight="SemiBold" Text="{Binding DisplayTime}" />
@@ -203,46 +273,82 @@
                                     CornerRadius="7"
                                     IsHitTestVisible="False"
                                     Opacity="0">
-                                <TextBlock Foreground="{StaticResource DarkTextBrush}"
+                                <TextBlock x:Name="HoldHintText"
+                                           Foreground="{StaticResource DarkTextBrush}"
                                            FontSize="9"
-                                           Text="继续按住以标注" />
+                                           Text="按住拖动可取下" />
                             </Border>
+
+                            <Button Margin="2,0,0,0"
+                                    HorizontalAlignment="Left"
+                                    VerticalAlignment="Top"
+                                    Tag="Delete"
+                                    Style="{StaticResource GlassDeleteButtonStyle}"
+                                    ToolTip="删除截图"
+                                    AutomationProperties.Name="删除截图"
+                                    Click="DeleteButton_Click" />
                         </Grid>
 
-                        <Grid Width="16"
-                              Height="29"
+                        <Grid Width="20"
+                              Height="31"
                               HorizontalAlignment="Center"
-                              VerticalAlignment="Top">
-                            <Border Background="{StaticResource ClothespinBrush}"
-                                    BorderBrush="{StaticResource WhiteHairlineBrush}"
-                                    BorderThickness="1"
-                                    CornerRadius="4"
-                                    Effect="{StaticResource FloatingControlShadow}">
-                                <Grid>
-                                    <Rectangle Width="1"
-                                               Height="14"
-                                               HorizontalAlignment="Center"
-                                               VerticalAlignment="Center"
-                                               Fill="{StaticResource ClothespinGrooveBrush}"
-                                               RadiusX="0.5"
-                                               RadiusY="0.5" />
-                                    <Border Width="9"
-                                            Height="2"
-                                            Margin="0,5,0,0"
-                                            HorizontalAlignment="Center"
-                                            VerticalAlignment="Top"
-                                            Background="{StaticResource WhiteBrush}"
-                                            CornerRadius="1"
-                                            Opacity="0.72" />
-                                    <Border Width="12"
-                                            Height="1"
-                                            Margin="0,0,0,3"
-                                            HorizontalAlignment="Center"
-                                            VerticalAlignment="Bottom"
-                                            Background="{StaticResource ClothespinSeamBrush}"
-                                            CornerRadius="0.5" />
-                                </Grid>
-                            </Border>
+                              VerticalAlignment="Top"
+                              Cursor="Hand"
+                              Tag="Detach"
+                              ToolTip="取下图片"
+                              MouseLeftButtonDown="Clothespin_MouseLeftButtonDown">
+                            <Grid Effect="{StaticResource FloatingControlShadow}">
+                                <Path Width="3"
+                                      Height="7"
+                                      Margin="0,0,0,1"
+                                      HorizontalAlignment="Center"
+                                      VerticalAlignment="Top"
+                                      Stroke="{StaticResource RopeBrush}"
+                                      StrokeThickness="1.3"
+                                      Data="M 0,0 L 0,7" />
+                                <Border Width="7"
+                                        Height="23"
+                                        Margin="0,5,6,0"
+                                        HorizontalAlignment="Center"
+                                        VerticalAlignment="Top"
+                                        Background="{StaticResource ClothespinBrush}"
+                                        BorderBrush="{StaticResource ClothespinSeamBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="3"
+                                        RenderTransformOrigin="0.5,0.1">
+                                    <Border.RenderTransform>
+                                        <RotateTransform Angle="-3" />
+                                    </Border.RenderTransform>
+                                </Border>
+                                <Border Width="7"
+                                        Height="23"
+                                        Margin="6,5,0,0"
+                                        HorizontalAlignment="Center"
+                                        VerticalAlignment="Top"
+                                        Background="{StaticResource ClothespinBrush}"
+                                        BorderBrush="{StaticResource ClothespinSeamBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="3"
+                                        RenderTransformOrigin="0.5,0.1">
+                                    <Border.RenderTransform>
+                                        <RotateTransform Angle="3" />
+                                    </Border.RenderTransform>
+                                </Border>
+                                <Border Width="14"
+                                        Height="2"
+                                        Margin="0,15,0,0"
+                                        HorizontalAlignment="Center"
+                                        VerticalAlignment="Top"
+                                        Background="{StaticResource ClothespinSpringBrush}"
+                                        CornerRadius="1" />
+                                <Border Width="3"
+                                        Height="3"
+                                        Margin="0,14,0,0"
+                                        HorizontalAlignment="Center"
+                                        VerticalAlignment="Top"
+                                        Background="{StaticResource ClothespinHighLightBrush}"
+                                        CornerRadius="1.5" />
+                            </Grid>
                         </Grid>
                     </Grid>
                 </DataTemplate>
@@ -280,6 +386,23 @@
             <TextBlock Foreground="{StaticResource DarkTextBrush}"
                        FontSize="11"
                        Text="松开以导入" />
+        </Border>
+
+        <Border x:Name="DetachHint"
+                Padding="12,7"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Bottom"
+                Background="{StaticResource FloatingPillBrush}"
+                BorderBrush="{StaticResource FloatingPillBorderBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Effect="{StaticResource FloatingControlShadow}"
+                IsHitTestVisible="False"
+                Panel.ZIndex="3"
+                Visibility="Collapsed">
+            <TextBlock Foreground="{StaticResource DarkTextBrush}"
+                       FontSize="11"
+                       Text="松开以钉到桌面" />
         </Border>
     </Grid>
 </Window>

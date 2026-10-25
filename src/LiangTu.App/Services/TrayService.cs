@@ -26,7 +26,7 @@ public sealed class TrayService : IDisposable
         var menu = new Forms.ContextMenuStrip();
         menu.Items.Add(_ropeItem);
         menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add("设置快捷键与自动隐藏", null, (_, _) => SettingsRequested?.Invoke(this, EventArgs.Empty));
+        menu.Items.Add("设置", null, (_, _) => SettingsRequested?.Invoke(this, EventArgs.Empty));
         menu.Items.Add(_autoCollectItem);
         menu.Items.Add("导入图片", null, (_, _) => ImportRequested?.Invoke(this, EventArgs.Empty));
         menu.Items.Add("打开图片目录", null, (_, _) => OpenFolderRequested?.Invoke(this, EventArgs.Empty));

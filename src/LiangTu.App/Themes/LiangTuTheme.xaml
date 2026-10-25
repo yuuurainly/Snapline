@@ -63,14 +63,35 @@
     <SolidColorBrush x:Key="FloatingPillBrush" Color="#B8252A30" />
     <SolidColorBrush x:Key="FloatingPillBorderBrush" Color="#38FFFFFF" />
     <SolidColorBrush x:Key="CardEdgeBrush" Color="#D9FFFFFF" />
+    <LinearGradientBrush x:Key="GlassInnerBorderBrush" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Offset="0" Color="#F5FFFFFF" />
+        <GradientStop Offset="0.52" Color="#E8F4F3EE" />
+        <GradientStop Offset="1" Color="#A8D9E0DB" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="GlassOuterBorderBrush" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Offset="0" Color="#D06A767D" />
+        <GradientStop Offset="0.32" Color="#D0475259" />
+        <GradientStop Offset="0.72" Color="#C4374046" />
+        <GradientStop Offset="1" Color="#B6252B30" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="GlassHighlightBrush" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Offset="0" Color="#B8FFFFFF" />
+        <GradientStop Offset="0.36" Color="#3DFFFFFF" />
+        <GradientStop Offset="0.72" Color="#08FFFFFF" />
+        <GradientStop Offset="1" Color="#46FFFFFF" />
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="GlassSelectionBrush" Color="#D9F4F7F1" />
+    <SolidColorBrush x:Key="GlassFrameFillBrush" Color="#38252A30" />
     <SolidColorBrush x:Key="TransparentBrush" Color="Transparent" />
     <LinearGradientBrush x:Key="ClothespinBrush" StartPoint="0,0" EndPoint="0,1">
-        <GradientStop Offset="0" Color="#F8F8F3" />
-        <GradientStop Offset="0.58" Color="#E1E4DF" />
-        <GradientStop Offset="1" Color="#C8CDC8" />
+        <GradientStop Offset="0" Color="#D1A477" />
+        <GradientStop Offset="0.52" Color="#B78759" />
+        <GradientStop Offset="1" Color="#8E603F" />
     </LinearGradientBrush>
-    <SolidColorBrush x:Key="ClothespinGrooveBrush" Color="#66808580" />
-    <SolidColorBrush x:Key="ClothespinSeamBrush" Color="#55808580" />
+    <SolidColorBrush x:Key="ClothespinGrooveBrush" Color="#8C543923" />
+    <SolidColorBrush x:Key="ClothespinSeamBrush" Color="#7A6A452D" />
+    <SolidColorBrush x:Key="ClothespinSpringBrush" Color="#756A625B" />
+    <SolidColorBrush x:Key="ClothespinHighLightBrush" Color="#66FFF4E7" />
 
     <FontFamily x:Key="DisplayFont">Segoe UI Variable Display, Microsoft YaHei UI</FontFamily>
     <FontFamily x:Key="TextFont">Segoe UI Variable Text, Microsoft YaHei UI</FontFamily>

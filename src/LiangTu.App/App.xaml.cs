@@ -75,6 +75,7 @@ public partial class App : Application
             _hotkeys = new HotkeyService();
             _toast = new ToastService();
             _pinManager = new PinManager(_repository, _library);
+            _pinManager.NotificationRequested += (_, message) => _toast.Show(message);
 
             _rope = new RopeWindow(_library, _settings, _clipboard, _hotkeys, _clipboardMonitor);
             MainWindow = _rope;
@@ -132,13 +133,12 @@ public partial class App : Application
 
     private void WireRopeEvents()
     {
-        _rope.PreviewRequested += async (_, asset) => await OpenPreviewAsync(asset);
         _rope.EditRequested += async (_, asset) => await OpenEditorAsync(asset);
+        _rope.DetachRequested += async (_, request) => await DetachImageAsync(request);
         _rope.ToastRequested += (_, message) => _toast.Show(message);
         _rope.RegionScreenshotRequested += async (_, _) => await CaptureRegionAsync();
         _rope.WindowScreenshotRequested += async (_, _) => await CaptureWindowAsync();
         _rope.PinClipboardRequested += async (_, _) => await PinClipboardAsync();
-        _rope.SettingsRequested += (_, _) => OpenSettingsWindow();
         _rope.LibraryRequested += (_, _) => OpenLibraryWindow();
     }
 
@@ -318,6 +318,18 @@ public partial class App : Application
         catch (Exception ex)
         {
             _toast.Show($"贴图失败：{ex.Message}");
+        }
+    }
+
+    private async Task DetachImageAsync(RopeDetachRequest request)
+    {
+        try
+        {
+            await _pinManager.DetachToPinAsync(request.Asset, request.ScreenX, request.ScreenY);
+        }
+        catch (Exception ex)
+        {
+            _toast.Show($"无法取下图片：{ex.Message}");
         }
     }
 
