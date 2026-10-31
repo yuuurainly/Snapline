@@ -14,7 +14,7 @@ namespace LiangTu.App.Windows;
 
 public partial class RopeWindow : Window
 {
-    private const double ContentHeight = 176;
+    private const double ContentHeight = 204;
     private const string RopeDragFormat = "LiangTu.RopeItem";
     private readonly ImageLibraryService _library;
     private readonly SettingsService _settings;
@@ -96,6 +96,7 @@ public partial class RopeWindow : Window
         SourceInitialized += RopeWindow_SourceInitialized;
         Closed += RopeWindow_Closed;
         Loaded += RopeWindow_Loaded;
+        SizeChanged += (_, _) => UpdateRopeAttachmentOffsets();
         _library.RopeChanged += Library_RopeChanged;
         _clipboardMonitor.ClipboardChanged += ClipboardMonitor_ClipboardChanged;
         _hotkeys.Pressed += Hotkeys_Pressed;
@@ -231,7 +232,6 @@ public partial class RopeWindow : Window
             }
 
             RopeList.ItemsSource = viewModels;
-            CountText.Text = viewModels.Count.ToString();
             EmptyState.Visibility = viewModels.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
             if (viewModels.Count > 0)
@@ -242,6 +242,7 @@ public partial class RopeWindow : Window
                     DispatcherPriority.Background);
             }
 
+            await Dispatcher.InvokeAsync(UpdateRopeAttachmentOffsets, DispatcherPriority.Loaded);
             await Dispatcher.InvokeAsync(PlayPendingHangAnimations, DispatcherPriority.Loaded);
         }
         catch (Exception ex)
@@ -652,6 +653,7 @@ public partial class RopeWindow : Window
                 container.RenderTransform = null;
                 container.Opacity = 1;
                 container.IsHitTestVisible = true;
+                UpdateRopeAttachmentOffsets();
             };
 
             transform.BeginAnimation(TranslateTransform.YProperty, dropAnimation);
@@ -662,6 +664,55 @@ public partial class RopeWindow : Window
                     BeginTime = delay,
                     EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
                 });
+        }
+    }
+
+    private void UpdateRopeAttachmentOffsets()
+    {
+        if (!IsLoaded || RopeRail.ActualWidth <= 1 || RopeList.Items.Count == 0)
+        {
+            return;
+        }
+
+        RopeList.UpdateLayout();
+        var listTop = RopeList.TranslatePoint(new Point(0, 0), RopeContent).Y;
+        foreach (var item in RopeList.Items.OfType<RopeImageViewModel>())
+        {
+            if (RopeList.ItemContainerGenerator.ContainerFromItem(item) is not ListBoxItem container)
+            {
+                continue;
+            }
+
+            var center = container.TranslatePoint(
+                new Point(container.ActualWidth / 2, 0),
+                RopeContent);
+            var ropeY = RopeRail.GetCurveYAt(center.X);
+            var offset = Math.Max(0, ropeY - 7 - listTop);
+            container.Margin = new Thickness(0, offset, 4, 0);
+        }
+    }
+
+    private void RopeList_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        var scroll = FindVisualChild<ScrollViewer>(RopeList);
+        if (scroll is null || scroll.ScrollableWidth <= 0)
+        {
+            return;
+        }
+
+        scroll.ScrollToHorizontalOffset(
+            Math.Clamp(
+                scroll.HorizontalOffset - e.Delta,
+                0,
+                scroll.ScrollableWidth));
+        e.Handled = true;
+    }
+
+    private void RopeList_ScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (e.HorizontalChange != 0)
+        {
+            UpdateRopeAttachmentOffsets();
         }
     }
 
@@ -1139,6 +1190,32 @@ public partial class RopeWindow : Window
             }
 
             var nested = FindTemplateElement<T>(child, name);
+            if (nested is not null)
+            {
+                return nested;
+            }
+        }
+
+        return null;
+    }
+
+    private static T? FindVisualChild<T>(DependencyObject? root)
+        where T : DependencyObject
+    {
+        if (root is null)
+        {
+            return null;
+        }
+
+        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
+        {
+            var child = VisualTreeHelper.GetChild(root, index);
+            if (child is T match)
+            {
+                return match;
+            }
+
+            var nested = FindVisualChild<T>(child);
             if (nested is not null)
             {
                 return nested;

@@ -62,7 +62,7 @@ public sealed class RopeRail : FrameworkElement
         }
 
         var width = ActualWidth;
-        var top = ActualHeight * 0.36;
+        var top = ActualHeight * 0.28;
         var sag = Math.Clamp(Sag, 0.5, Math.Max(0.5, ActualHeight - top - 2));
         var shadowGeometry = CreateCurve(width, top + 1.7, sag + 0.7);
         var underlayGeometry = CreateCurve(width, top + 0.7, sag);
@@ -113,14 +113,26 @@ public sealed class RopeRail : FrameworkElement
         drawingContext.Pop();
     }
 
+    public double GetCurveYAt(double x)
+    {
+        if (ActualWidth <= 1 || ActualHeight <= 1)
+        {
+            return 0;
+        }
+
+        var top = ActualHeight * 0.28;
+        var sag = Math.Clamp(Sag, 0.5, Math.Max(0.5, ActualHeight - top - 2));
+        var fraction = Math.Clamp(x / ActualWidth, 0, 1);
+        return top + (4 * sag * fraction * (1 - fraction));
+    }
+
     private static StreamGeometry CreateCurve(double width, double baseline, double sag)
     {
         var geometry = new StreamGeometry();
         using var context = geometry.Open();
         context.BeginFigure(new Point(0, baseline), isFilled: false, isClosed: false);
-        context.BezierTo(
-            new Point(width * 0.24, baseline + (sag * 1.07)),
-            new Point(width * 0.74, baseline + (sag * 0.96)),
+        context.QuadraticBezierTo(
+            new Point(width * 0.5, baseline + (sag * 2)),
             new Point(width, baseline),
             isStroked: true,
             isSmoothJoin: true);
