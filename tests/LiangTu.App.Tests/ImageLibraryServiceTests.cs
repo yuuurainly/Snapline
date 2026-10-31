@@ -66,6 +66,29 @@ public sealed class ImageLibraryServiceTests
     }
 
     [TestMethod]
+    public async Task LibraryEntries_ReflectBatchMountAndUnmountState()
+    {
+        await WithLibraryAsync(async (library, _) =>
+        {
+            var first = await library.ImportBitmapAsync(
+                CreateBitmap(60, 40, Colors.DarkCyan),
+                ImageSourceType.Clipboard);
+            var second = await library.ImportBitmapAsync(
+                CreateBitmap(61, 41, Colors.DarkSalmon),
+                ImageSourceType.Clipboard);
+
+            await library.UnmountAssetsAsync([first.Id, second.Id]);
+            var pending = await library.GetLibraryEntriesAsync();
+            Assert.IsTrue(pending.All(entry => !entry.IsOnRope));
+
+            await library.MountAssetsAsync([first.Id, second.Id]);
+            var mounted = await library.GetLibraryEntriesAsync();
+            Assert.IsTrue(mounted.All(entry => entry.IsOnRope));
+            Assert.HasCount(2, await library.GetRopeItemsAsync());
+        });
+    }
+
+    [TestMethod]
     public async Task DeletingAssets_MovesToTrashAndCanRestoreResource()
     {
         await WithLibraryAsync(async (library, imageDirectory) =>

@@ -45,6 +45,22 @@ public sealed class RoundedImage : FrameworkElement
             new SolidColorBrush(Color.FromArgb(160, 50, 61, 67)),
             FrameworkPropertyMetadataOptions.AffectsRender));
 
+    public static readonly DependencyProperty OuterBorderThicknessProperty = DependencyProperty.Register(
+        nameof(OuterBorderThickness),
+        typeof(double),
+        typeof(RoundedImage),
+        new FrameworkPropertyMetadata(
+            2.4d,
+            FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public static readonly DependencyProperty OuterEdgeBrushProperty = DependencyProperty.Register(
+        nameof(OuterEdgeBrush),
+        typeof(Brush),
+        typeof(RoundedImage),
+        new FrameworkPropertyMetadata(
+            new SolidColorBrush(Color.FromArgb(92, 87, 96, 92)),
+            FrameworkPropertyMetadataOptions.AffectsRender));
+
     public static readonly DependencyProperty BackgroundProperty = DependencyProperty.Register(
         nameof(Background),
         typeof(Brush),
@@ -104,6 +120,18 @@ public sealed class RoundedImage : FrameworkElement
         set => SetValue(OuterBorderBrushProperty, value);
     }
 
+    public double OuterBorderThickness
+    {
+        get => (double)GetValue(OuterBorderThicknessProperty);
+        set => SetValue(OuterBorderThicknessProperty, value);
+    }
+
+    public Brush OuterEdgeBrush
+    {
+        get => (Brush)GetValue(OuterEdgeBrushProperty);
+        set => SetValue(OuterEdgeBrushProperty, value);
+    }
+
     public Brush Background
     {
         get => (Brush)GetValue(BackgroundProperty);
@@ -131,8 +159,8 @@ public sealed class RoundedImage : FrameworkElement
         }
 
         var radius = Math.Min(CornerRadius, Math.Min(ActualWidth, ActualHeight) / 2);
-        var outerThickness = Math.Max(2.8, BorderThickness * 2);
-        var innerInset = Math.Max(2, outerThickness - 0.4);
+        var outerThickness = Math.Max(1, OuterBorderThickness);
+        var innerInset = Math.Max(1.4, outerThickness + 1.25);
         var innerBounds = new Rect(
             innerInset,
             innerInset,
@@ -192,6 +220,18 @@ public sealed class RoundedImage : FrameworkElement
             Math.Max(1, radius - outerInset),
             Math.Max(1, radius - outerInset));
 
+        var edgeInset = 0.35;
+        drawingContext.DrawRoundedRectangle(
+            null,
+            new Pen(OuterEdgeBrush, 0.65),
+            new Rect(
+                edgeInset,
+                edgeInset,
+                Math.Max(0, ActualWidth - (edgeInset * 2)),
+                Math.Max(0, ActualHeight - (edgeInset * 2))),
+            Math.Max(1, radius - edgeInset),
+            Math.Max(1, radius - edgeInset));
+
         var innerPenInset = outerThickness + (BorderThickness / 2);
         var highlightBounds = new Rect(
             innerPenInset,
@@ -207,18 +247,42 @@ public sealed class RoundedImage : FrameworkElement
 
         if (HighlightBrush is not null)
         {
-            var specularInset = outerThickness + BorderThickness + 0.4;
-            var specularBounds = new Rect(
-                specularInset,
-                specularInset,
-                Math.Max(0, ActualWidth - (specularInset * 2)),
-                Math.Max(0, ActualHeight - (specularInset * 2)));
-            drawingContext.DrawRoundedRectangle(
-                null,
-                new Pen(HighlightBrush, 0.8),
-                specularBounds,
-                Math.Max(1, radius - specularInset),
-                Math.Max(1, radius - specularInset));
+            DrawSpecularHighlight(drawingContext, radius, outerThickness + BorderThickness);
         }
+    }
+
+    private void DrawSpecularHighlight(
+        DrawingContext drawingContext,
+        double radius,
+        double inset)
+    {
+        var left = inset + 1;
+        var top = inset + 1;
+        var right = Math.Max(left + 1, ActualWidth - inset - 1);
+        var corner = Math.Max(1, radius - inset);
+        var geometry = new StreamGeometry();
+        using (var context = geometry.Open())
+        {
+            context.BeginFigure(
+                new Point(left + corner, top),
+                isFilled: false,
+                isClosed: false);
+            context.LineTo(new Point(right - corner, top), true, true);
+            context.QuadraticBezierTo(
+                new Point(right, top),
+                new Point(right, top + corner),
+                true,
+                true);
+        }
+
+        geometry.Freeze();
+        drawingContext.DrawGeometry(
+            null,
+            new Pen(HighlightBrush, 0.9)
+            {
+                StartLineCap = PenLineCap.Round,
+                EndLineCap = PenLineCap.Round,
+            },
+            geometry);
     }
 }

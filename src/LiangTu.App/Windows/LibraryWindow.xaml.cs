@@ -12,7 +12,11 @@ public partial class LibraryWindow : Window
 {
     private readonly ImageLibraryService _library;
     private readonly ClipboardService _clipboard;
+    private IReadOnlyList<LibraryImageViewModel> _allEntries = [];
     private bool _loading;
+    private bool _refreshRequested;
+    private bool _pendingOnly;
+    private int _previewVersion;
 
     public LibraryWindow(ImageLibraryService library, ClipboardService clipboard)
     {
@@ -21,7 +25,12 @@ public partial class LibraryWindow : Window
         InitializeComponent();
         Loaded += async (_, _) => await RefreshAsync();
         _library.AssetUpdated += Library_AssetUpdated;
-        Closed += (_, _) => _library.AssetUpdated -= Library_AssetUpdated;
+        _library.RopeChanged += Library_RopeChanged;
+        Closed += (_, _) =>
+        {
+            _library.AssetUpdated -= Library_AssetUpdated;
+            _library.RopeChanged -= Library_RopeChanged;
+        };
     }
 
     public event EventHandler<ImageAsset>? PreviewRequested;
@@ -38,33 +47,111 @@ public partial class LibraryWindow : Window
     {
         if (_loading)
         {
+            _refreshRequested = true;
             return;
         }
 
         _loading = true;
+        LoadingText.Visibility = Visibility.Visible;
+        ErrorText.Visibility = Visibility.Collapsed;
         try
         {
-            var assets = await _library.GetAssetsAsync();
-            var viewModels = new List<LibraryImageViewModel>(assets.Count);
-            foreach (var asset in assets)
+            var selectedIds = AssetList.SelectedItems
+                .OfType<LibraryImageViewModel>()
+                .Select(item => item.Asset.Id)
+                .ToHashSet();
+            var entries = await _library.GetLibraryEntriesAsync();
+            var viewModels = new List<LibraryImageViewModel>(entries.Count);
+            foreach (var entry in entries)
             {
-                var thumbnail = await _library.GetThumbnailAsync(asset);
-                viewModels.Add(new LibraryImageViewModel(asset, thumbnail));
+                var thumbnail = await _library.GetThumbnailAsync(entry.Asset);
+                viewModels.Add(new LibraryImageViewModel(entry, thumbnail));
             }
 
-            AssetList.ItemsSource = viewModels;
+            _allEntries = viewModels;
+            var filtered = ApplyFilter(viewModels);
+            AssetList.ItemsSource = filtered;
+            foreach (var item in filtered.Where(item => selectedIds.Contains(item.Asset.Id)))
+            {
+                AssetList.SelectedItems.Add(item);
+            }
+            if (AssetList.SelectedItems.Count == 0 && filtered.Count > 0)
+            {
+                AssetList.SelectedIndex = 0;
+            }
+
             CountText.Text = viewModels.Count.ToString();
-            EmptyText.Visibility = viewModels.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            PendingCountText.Text = $"待挂 {viewModels.Count(item => !item.IsOnRope)}";
+            SummaryText.Text =
+                $"已挂 {viewModels.Count(item => item.IsOnRope)} · 待挂 {viewModels.Count(item => !item.IsOnRope)}";
+            UpdateEmptyState(filtered.Count);
             UpdateSelectionState();
+            await UpdatePreviewAsync();
         }
         catch (Exception ex)
         {
-            ToastRequested?.Invoke(this, $"读取图片库失败：{ex.Message}");
+            ErrorText.Text = $"读取图片篮子失败：{ex.Message}";
+            ErrorText.Visibility = Visibility.Visible;
         }
         finally
         {
+            LoadingText.Visibility = Visibility.Collapsed;
             _loading = false;
+            if (_refreshRequested)
+            {
+                _refreshRequested = false;
+                await RefreshAsync();
+            }
         }
+    }
+
+    private IReadOnlyList<LibraryImageViewModel> ApplyFilter(
+        IReadOnlyList<LibraryImageViewModel> entries)
+    {
+        return entries
+            .Where(item => !_pendingOnly || !item.IsOnRope)
+            .OrderByDescending(item => item.Asset.ModifiedAt)
+            .ToList();
+    }
+
+    private void UpdateEmptyState(int visibleCount)
+    {
+        EmptyState.Visibility = visibleCount == 0 ? Visibility.Visible : Visibility.Collapsed;
+        EmptyTitle.Text = _pendingOnly ? "没有待挂图片" : "图片篮子还是空的";
+        EmptyDetail.Text = _pendingOnly
+            ? "当前图片都已经挂到晾衣绳上。"
+            : "截图、剪贴板图片和手动导入会出现在这里。";
+    }
+
+    private void AllFilter_Click(object sender, RoutedEventArgs e)
+    {
+        _pendingOnly = false;
+        AllFilterButton.Tag = "active";
+        PendingFilterButton.Tag = null;
+        ApplyFilterSelection();
+    }
+
+    private void PendingFilter_Click(object sender, RoutedEventArgs e)
+    {
+        _pendingOnly = true;
+        AllFilterButton.Tag = null;
+        PendingFilterButton.Tag = "active";
+        ApplyFilterSelection();
+    }
+
+    private void ApplyFilterSelection()
+    {
+        AssetList.SelectedItems.Clear();
+        var filtered = ApplyFilter(_allEntries);
+        AssetList.ItemsSource = filtered;
+        if (filtered.Count > 0)
+        {
+            AssetList.SelectedIndex = 0;
+        }
+
+        UpdateEmptyState(filtered.Count);
+        UpdateSelectionState();
+        _ = UpdatePreviewAsync();
     }
 
     private void AssetList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
@@ -78,6 +165,7 @@ public partial class LibraryWindow : Window
     private void AssetList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         UpdateSelectionState();
+        _ = UpdatePreviewAsync();
     }
 
     private void AssetList_KeyDown(object sender, KeyEventArgs e)
@@ -91,10 +179,7 @@ public partial class LibraryWindow : Window
 
     private async void DeleteSelected_Click(object sender, RoutedEventArgs e)
     {
-        var selected = AssetList.SelectedItems
-            .OfType<LibraryImageViewModel>()
-            .Select(item => item.Asset)
-            .ToList();
+        var selected = SelectedAssets();
         if (selected.Count == 0)
         {
             return;
@@ -103,7 +188,7 @@ public partial class LibraryWindow : Window
         var confirmation = System.Windows.MessageBox.Show(
             this,
             $"将选中的 {selected.Count} 张图片移到晾图回收站？",
-            "删除图片",
+            "移到回收站",
             MessageBoxButton.YesNo,
             MessageBoxImage.Warning);
         if (confirmation != MessageBoxResult.Yes)
@@ -114,31 +199,68 @@ public partial class LibraryWindow : Window
         try
         {
             var deletedCount = await _library.DeleteAssetsAsync(selected);
-            ToastRequested?.Invoke(this, $"已删除 {deletedCount} 张图片");
+            ToastRequested?.Invoke(this, $"已移入回收站 {deletedCount} 张图片");
             await RefreshAsync();
         }
         catch (Exception ex)
         {
-            ToastRequested?.Invoke(this, $"删除失败：{ex.Message}");
+            ToastRequested?.Invoke(this, $"移入回收站失败：{ex.Message}");
         }
     }
 
-    private async void Copy_Click(object sender, RoutedEventArgs e)
+    private async void MountSelected_Click(object sender, RoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.DataContext is not LibraryImageViewModel item)
+        var imageIds = AssetList.SelectedItems
+            .OfType<LibraryImageViewModel>()
+            .Where(item => !item.IsOnRope)
+            .Select(item => item.Asset.Id)
+            .ToList();
+        if (imageIds.Count == 0)
         {
             return;
         }
 
         try
         {
-            var image = await _library.LoadFullImageAsync(item.Asset);
-            _clipboard.CopyImage(image);
-            ToastRequested?.Invoke(this, "已复制原图");
+            await _library.MountAssetsAsync(imageIds);
+            ToastRequested?.Invoke(this, $"已挂上 {imageIds.Count} 张图片");
+            await RefreshAsync();
         }
         catch (Exception ex)
         {
-            ToastRequested?.Invoke(this, $"复制失败：{ex.Message}");
+            ToastRequested?.Invoke(this, $"挂上晾衣绳失败：{ex.Message}");
+        }
+    }
+
+    private async void UnmountSelected_Click(object sender, RoutedEventArgs e)
+    {
+        var imageIds = AssetList.SelectedItems
+            .OfType<LibraryImageViewModel>()
+            .Where(item => item.IsOnRope)
+            .Select(item => item.Asset.Id)
+            .ToList();
+        if (imageIds.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            await _library.UnmountAssetsAsync(imageIds);
+            ToastRequested?.Invoke(this, $"已取下 {imageIds.Count} 张图片");
+            await RefreshAsync();
+        }
+        catch (Exception ex)
+        {
+            ToastRequested?.Invoke(this, $"取下失败：{ex.Message}");
+        }
+    }
+
+    private async void Copy_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is LibraryImageViewModel item)
+        {
+            await CopyAssetAsync(item.Asset);
         }
     }
 
@@ -177,7 +299,116 @@ public partial class LibraryWindow : Window
         {
             await _library.PromoteToRopeAsync(item.Asset);
             ToastRequested?.Invoke(this, "已挂到晾衣绳");
+            await RefreshAsync();
         }
+    }
+
+    private async void PreviewCopy_Click(object sender, RoutedEventArgs e)
+    {
+        if (AssetList.SelectedItem is LibraryImageViewModel item)
+        {
+            await CopyAssetAsync(item.Asset);
+        }
+    }
+
+    private void PreviewOpen_Click(object sender, RoutedEventArgs e)
+    {
+        if (AssetList.SelectedItem is LibraryImageViewModel item)
+        {
+            PreviewRequested?.Invoke(this, item.Asset);
+        }
+    }
+
+    private void PreviewEdit_Click(object sender, RoutedEventArgs e)
+    {
+        if (AssetList.SelectedItem is LibraryImageViewModel item)
+        {
+            EditRequested?.Invoke(this, item.Asset);
+        }
+    }
+
+    private void PreviewPin_Click(object sender, RoutedEventArgs e)
+    {
+        if (AssetList.SelectedItem is LibraryImageViewModel item)
+        {
+            PinRequested?.Invoke(this, item.Asset);
+        }
+    }
+
+    private async Task CopyAssetAsync(ImageAsset asset)
+    {
+        try
+        {
+            var image = await _library.LoadFullImageAsync(asset);
+            _clipboard.CopyImage(image);
+            ToastRequested?.Invoke(this, "已复制原图");
+        }
+        catch (Exception ex)
+        {
+            ToastRequested?.Invoke(this, $"复制失败：{ex.Message}");
+        }
+    }
+
+    private async Task UpdatePreviewAsync()
+    {
+        var version = ++_previewVersion;
+        if (AssetList.SelectedItem is not LibraryImageViewModel item)
+        {
+            PreviewImage.Source = null;
+            PreviewImage.Visibility = Visibility.Collapsed;
+            PreviewEmptyText.Visibility = Visibility.Visible;
+            PreviewEmptyText.Text = "选择一张图片查看大图。";
+            PreviewStatusText.Text = string.Empty;
+            PreviewNameText.Text = string.Empty;
+            PreviewMetaText.Text = string.Empty;
+            SetPreviewActionsEnabled(false);
+            return;
+        }
+
+        PreviewStatusText.Text = item.StatusText;
+        PreviewNameText.Text = item.FileName;
+        PreviewMetaText.Text =
+            $"{item.Dimensions} · {item.SourceText} · {item.ModifiedText}";
+        PreviewEmptyText.Text = "正在加载预览…";
+        PreviewEmptyText.Visibility = Visibility.Visible;
+        SetPreviewActionsEnabled(true);
+        try
+        {
+            var image = await _library.LoadPreviewImageAsync(item.Asset);
+            if (version != _previewVersion || !IsLoaded)
+            {
+                return;
+            }
+
+            PreviewImage.Source = image;
+            PreviewImage.Visibility = Visibility.Visible;
+            PreviewEmptyText.Visibility = Visibility.Collapsed;
+        }
+        catch (Exception ex)
+        {
+            if (version == _previewVersion)
+            {
+                PreviewImage.Source = null;
+                PreviewImage.Visibility = Visibility.Collapsed;
+                PreviewEmptyText.Text = $"无法预览：{ex.Message}";
+            }
+        }
+    }
+
+    private void SetPreviewActionsEnabled(bool enabled)
+    {
+        PreviewCopyButton.IsEnabled = enabled;
+        PreviewOpenButton.IsEnabled = enabled;
+        PreviewEditButton.IsEnabled = enabled;
+        PreviewPinButton.IsEnabled = enabled;
+    }
+
+    private List<ImageAsset> SelectedAssets()
+    {
+        return AssetList.SelectedItems
+            .OfType<LibraryImageViewModel>()
+            .Select(item => item.Asset)
+            .ToList();
     }
 
     private void Library_AssetUpdated(object? sender, ImageAsset e)
@@ -185,11 +416,24 @@ public partial class LibraryWindow : Window
         Dispatcher.InvokeAsync(async () => await RefreshAsync());
     }
 
+    private void Library_RopeChanged(object? sender, EventArgs e)
+    {
+        Dispatcher.InvokeAsync(async () => await RefreshAsync());
+    }
+
     private void UpdateSelectionState()
     {
-        var selectedCount = AssetList.SelectedItems.Count;
-        SelectionText.Text = selectedCount == 0 ? string.Empty : $"已选 {selectedCount}";
-        DeleteSelectedButton.IsEnabled = selectedCount > 0;
-        DeleteSelectedButton.Content = selectedCount > 1 ? $"删除 {selectedCount}" : "删除";
+        var selected = AssetList.SelectedItems.OfType<LibraryImageViewModel>().ToList();
+        var mountable = selected.Count(item => !item.IsOnRope);
+        var unmountable = selected.Count(item => item.IsOnRope);
+        SelectionText.Text = selected.Count == 0
+            ? "选择图片后可批量操作"
+            : $"已选 {selected.Count} · 可挂 {mountable} · 可取下 {unmountable}";
+        MountSelectedButton.IsEnabled = mountable > 0;
+        UnmountSelectedButton.IsEnabled = unmountable > 0;
+        DeleteSelectedButton.IsEnabled = selected.Count > 0;
+        DeleteSelectedButton.Content = selected.Count > 1
+            ? $"移入回收站 {selected.Count}"
+            : "移入回收站";
     }
 }

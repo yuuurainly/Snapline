@@ -9,9 +9,18 @@ public sealed class TrayService : IDisposable
     private readonly Forms.ToolStripMenuItem _ropeItem;
     private readonly Forms.ToolStripMenuItem _autoCollectItem;
     private readonly Forms.ToolStripMenuItem _startupItem;
+    private readonly Forms.ToolStripMenuItem _regionCaptureItem;
+    private readonly Forms.ToolStripMenuItem _windowCaptureItem;
+    private readonly Forms.ToolStripMenuItem _pinClipboardItem;
     private readonly Drawing.Icon _applicationIcon;
 
-    public TrayService(bool ropeVisible, bool autoCollect, bool startWithWindows)
+    public TrayService(
+        bool ropeVisible,
+        bool autoCollect,
+        bool startWithWindows,
+        string regionHotkey,
+        string windowHotkey,
+        string pinHotkey)
     {
         _ropeItem = new Forms.ToolStripMenuItem(ropeVisible ? "隐藏晾衣绳" : "显示晾衣绳");
         _autoCollectItem = new Forms.ToolStripMenuItem("自动收集图片", null, (_, _) => AutoCollectToggleRequested?.Invoke(this, EventArgs.Empty))
@@ -22,9 +31,17 @@ public sealed class TrayService : IDisposable
         {
             Checked = startWithWindows,
         };
+        _regionCaptureItem = new Forms.ToolStripMenuItem("区域截图", null, (_, _) => RegionScreenshotRequested?.Invoke(this, EventArgs.Empty));
+        _windowCaptureItem = new Forms.ToolStripMenuItem("窗口截图", null, (_, _) => WindowScreenshotRequested?.Invoke(this, EventArgs.Empty));
+        _pinClipboardItem = new Forms.ToolStripMenuItem("剪贴板贴图", null, (_, _) => PinClipboardRequested?.Invoke(this, EventArgs.Empty));
+        SetHotkeys(regionHotkey, windowHotkey, pinHotkey);
 
         var menu = new Forms.ContextMenuStrip();
         menu.Items.Add(_ropeItem);
+        menu.Items.Add(new Forms.ToolStripSeparator());
+        menu.Items.Add(_regionCaptureItem);
+        menu.Items.Add(_windowCaptureItem);
+        menu.Items.Add(_pinClipboardItem);
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("设置", null, (_, _) => SettingsRequested?.Invoke(this, EventArgs.Empty));
         menu.Items.Add(_autoCollectItem);
@@ -62,6 +79,12 @@ public sealed class TrayService : IDisposable
 
     public event EventHandler? TrashRequested;
 
+    public event EventHandler? RegionScreenshotRequested;
+
+    public event EventHandler? WindowScreenshotRequested;
+
+    public event EventHandler? PinClipboardRequested;
+
     public event EventHandler? StartupToggleRequested;
 
     public event EventHandler? ExitRequested;
@@ -79,6 +102,13 @@ public sealed class TrayService : IDisposable
     public void SetStartup(bool enabled)
     {
         _startupItem.Checked = enabled;
+    }
+
+    public void SetHotkeys(string regionHotkey, string windowHotkey, string pinHotkey)
+    {
+        _regionCaptureItem.ShortcutKeyDisplayString = regionHotkey;
+        _windowCaptureItem.ShortcutKeyDisplayString = windowHotkey;
+        _pinClipboardItem.ShortcutKeyDisplayString = pinHotkey;
     }
 
     public void ShowMessage(string title, string message)

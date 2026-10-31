@@ -113,9 +113,13 @@ public partial class App : Application
             _tray = new TrayService(
                 _rope.IsExpanded,
                 _settings.Current.AutoCollect,
-                StartupRegistration.IsEnabled());
+                StartupRegistration.IsEnabled(),
+                _settings.Current.RegionHotkey,
+                _settings.Current.WindowHotkey,
+                _settings.Current.PinHotkey);
             WireTrayEvents();
             _settings.SettingsChanged += Settings_SettingsChanged;
+            OpenRequestedStartupWindow(e.Args);
         }
         catch (Exception ex)
         {
@@ -201,6 +205,9 @@ public partial class App : Application
         _tray.OpenFolderRequested += (_, _) => OpenScreenshotDirectory();
         _tray.LibraryRequested += (_, _) => OpenLibraryWindow();
         _tray.TrashRequested += (_, _) => OpenTrashWindow();
+        _tray.RegionScreenshotRequested += async (_, _) => await CaptureRegionAsync();
+        _tray.WindowScreenshotRequested += async (_, _) => await CaptureWindowAsync();
+        _tray.PinClipboardRequested += async (_, _) => await PinClipboardAsync();
         _tray.ExitRequested += (_, _) => ExitApplication();
     }
 
@@ -439,6 +446,21 @@ public partial class App : Application
         }
     }
 
+    private void OpenRequestedStartupWindow(IReadOnlyList<string> arguments)
+    {
+        Action? open = arguments.FirstOrDefault()?.ToLowerInvariant() switch
+        {
+            "--open-library" => OpenLibraryWindow,
+            "--open-trash" => () => OpenTrashWindow(),
+            "--open-settings" => OpenSettingsWindow,
+            _ => null,
+        };
+        if (open is not null)
+        {
+            Dispatcher.BeginInvoke(open, DispatcherPriority.ApplicationIdle);
+        }
+    }
+
     private void OpenScreenshotDirectory()
     {
         try
@@ -463,6 +485,10 @@ public partial class App : Application
             StartupRegistration.SetEnabled(_settings.Current.StartWithWindows);
             _tray?.SetAutoCollect(_settings.Current.AutoCollect);
             _tray?.SetStartup(_settings.Current.StartWithWindows);
+            _tray?.SetHotkeys(
+                _settings.Current.RegionHotkey,
+                _settings.Current.WindowHotkey,
+                _settings.Current.PinHotkey);
             _rope.ApplySettings();
         }
         catch (Exception ex)

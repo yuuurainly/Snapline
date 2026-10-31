@@ -17,6 +17,12 @@ public sealed class RopeRail : FrameworkElement
         typeof(RopeRail),
         new FrameworkPropertyMetadata(Brushes.Black, FrameworkPropertyMetadataOptions.AffectsRender));
 
+    public static readonly DependencyProperty FiberBrushProperty = DependencyProperty.Register(
+        nameof(FiberBrush),
+        typeof(Brush),
+        typeof(RopeRail),
+        new FrameworkPropertyMetadata(Brushes.White, FrameworkPropertyMetadataOptions.AffectsRender));
+
     public static readonly DependencyProperty SagProperty = DependencyProperty.Register(
         nameof(Sag),
         typeof(double),
@@ -33,6 +39,12 @@ public sealed class RopeRail : FrameworkElement
     {
         get => (Brush)GetValue(ShadowBrushProperty);
         set => SetValue(ShadowBrushProperty, value);
+    }
+
+    public Brush FiberBrush
+    {
+        get => (Brush)GetValue(FiberBrushProperty);
+        set => SetValue(FiberBrushProperty, value);
     }
 
     public double Sag
@@ -52,19 +64,53 @@ public sealed class RopeRail : FrameworkElement
         var width = ActualWidth;
         var top = ActualHeight * 0.36;
         var sag = Math.Clamp(Sag, 0.5, Math.Max(0.5, ActualHeight - top - 2));
-        var shadowGeometry = CreateCurve(width, top + 1.2, sag);
+        var shadowGeometry = CreateCurve(width, top + 1.7, sag + 0.7);
+        var underlayGeometry = CreateCurve(width, top + 0.7, sag);
         var mainGeometry = CreateCurve(width, top, sag);
+        var fiberGeometry = CreateCurve(width, top - 0.45, sag - 0.3);
 
-        drawingContext.PushOpacity(0.38);
+        drawingContext.PushOpacity(0.28);
         drawingContext.DrawGeometry(
             null,
-            new Pen(ShadowBrush, 2.8) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round },
+            new Pen(ShadowBrush, 4.2)
+            {
+                StartLineCap = PenLineCap.Round,
+                EndLineCap = PenLineCap.Round,
+            },
             shadowGeometry);
         drawingContext.Pop();
+
+        drawingContext.PushOpacity(0.54);
         drawingContext.DrawGeometry(
             null,
-            new Pen(Stroke, 1.4) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round },
+            new Pen(ShadowBrush, 2.55)
+            {
+                StartLineCap = PenLineCap.Round,
+                EndLineCap = PenLineCap.Round,
+            },
+            underlayGeometry);
+        drawingContext.Pop();
+
+        drawingContext.DrawGeometry(
+            null,
+            new Pen(Stroke, 1.65)
+            {
+                StartLineCap = PenLineCap.Round,
+                EndLineCap = PenLineCap.Round,
+            },
             mainGeometry);
+
+        drawingContext.PushOpacity(0.32);
+        drawingContext.DrawGeometry(
+            null,
+            new Pen(FiberBrush, 0.55)
+            {
+                StartLineCap = PenLineCap.Round,
+                EndLineCap = PenLineCap.Round,
+                DashStyle = new DashStyle([2.5, 6.5], 0),
+            },
+            fiberGeometry);
+        drawingContext.Pop();
     }
 
     private static StreamGeometry CreateCurve(double width, double baseline, double sag)
@@ -73,8 +119,8 @@ public sealed class RopeRail : FrameworkElement
         using var context = geometry.Open();
         context.BeginFigure(new Point(0, baseline), isFilled: false, isClosed: false);
         context.BezierTo(
-            new Point(width * 0.28, baseline + sag),
-            new Point(width * 0.72, baseline + sag),
+            new Point(width * 0.24, baseline + (sag * 1.07)),
+            new Point(width * 0.74, baseline + (sag * 0.96)),
             new Point(width, baseline),
             isStroked: true,
             isSmoothJoin: true);

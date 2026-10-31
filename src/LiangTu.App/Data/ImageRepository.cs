@@ -284,6 +284,37 @@ public sealed class ImageRepository
         return result;
     }
 
+    public IReadOnlyList<LibraryEntry> GetLibraryEntries()
+    {
+        var result = new List<LibraryEntry>();
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT a.id, a.file_path, a.content_hash, a.created_at, a.modified_at,
+                   a.pixel_width, a.pixel_height, a.source_type, a.is_managed,
+                   r.sort_position
+            FROM image_assets a
+            LEFT JOIN rope_items r ON r.image_id = a.id
+            WHERE NOT EXISTS (
+                SELECT 1 FROM trash_items t WHERE t.image_id = a.id
+            )
+            ORDER BY
+                CASE WHEN r.sort_position IS NULL THEN 1 ELSE 0 END,
+                r.sort_position ASC,
+                a.modified_at DESC;
+            """;
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            result.Add(new LibraryEntry(
+                ReadAsset(reader),
+                !reader.IsDBNull(9),
+                reader.IsDBNull(9) ? null : reader.GetInt32(9)));
+        }
+
+        return result;
+    }
+
     public IReadOnlyList<RopeItem> GetRopeItems()
     {
         var result = new List<RopeItem>();
@@ -342,6 +373,16 @@ public sealed class ImageRepository
 
     public void PromoteToRope(Guid assetId)
     {
+        PromoteAssetsToRope([assetId]);
+    }
+
+    public void PromoteAssetsToRope(IReadOnlyList<Guid> assetIds)
+    {
+        if (assetIds.Count == 0)
+        {
+            return;
+        }
+
         using var connection = OpenConnection();
         using var transaction = connection.BeginTransaction();
         using var nextCommand = connection.CreateCommand();
@@ -349,20 +390,30 @@ public sealed class ImageRepository
         nextCommand.CommandText = "SELECT COALESCE(MAX(sort_position), -1) + 1 FROM rope_items;";
         var nextPosition = Convert.ToInt32(nextCommand.ExecuteScalar());
 
-        using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = """
-            INSERT INTO rope_items (id, image_id, sort_position, added_at)
-            VALUES ($id, $imageId, $position, $addedAt)
-            ON CONFLICT(image_id) DO UPDATE SET
-                sort_position = excluded.sort_position,
-                added_at = excluded.added_at;
-            """;
-        command.Parameters.AddWithValue("$id", Guid.NewGuid().ToString("D"));
-        command.Parameters.AddWithValue("$imageId", assetId.ToString("D"));
-        command.Parameters.AddWithValue("$position", nextPosition);
-        command.Parameters.AddWithValue("$addedAt", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
-        command.ExecuteNonQuery();
+        foreach (var assetId in assetIds.Distinct())
+        {
+            using var exists = connection.CreateCommand();
+            exists.Transaction = transaction;
+            exists.CommandText = "SELECT 1 FROM rope_items WHERE image_id = $imageId LIMIT 1;";
+            exists.Parameters.AddWithValue("$imageId", assetId.ToString("D"));
+            if (exists.ExecuteScalar() is not null)
+            {
+                continue;
+            }
+
+            using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = """
+                INSERT INTO rope_items (id, image_id, sort_position, added_at)
+                VALUES ($id, $imageId, $position, $addedAt);
+                """;
+            command.Parameters.AddWithValue("$id", Guid.NewGuid().ToString("D"));
+            command.Parameters.AddWithValue("$imageId", assetId.ToString("D"));
+            command.Parameters.AddWithValue("$position", nextPosition++);
+            command.Parameters.AddWithValue("$addedAt", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+            command.ExecuteNonQuery();
+        }
+
         transaction.Commit();
     }
 
@@ -394,11 +445,28 @@ public sealed class ImageRepository
 
     public void RemoveAssetFromRope(Guid imageId)
     {
+        RemoveAssetsFromRope([imageId]);
+    }
+
+    public void RemoveAssetsFromRope(IReadOnlyList<Guid> imageIds)
+    {
+        if (imageIds.Count == 0)
+        {
+            return;
+        }
+
         using var connection = OpenConnection();
-        using var command = connection.CreateCommand();
-        command.CommandText = "DELETE FROM rope_items WHERE image_id = $imageId;";
-        command.Parameters.AddWithValue("$imageId", imageId.ToString("D"));
-        command.ExecuteNonQuery();
+        using var transaction = connection.BeginTransaction();
+        foreach (var imageId in imageIds.Distinct())
+        {
+            using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = "DELETE FROM rope_items WHERE image_id = $imageId;";
+            command.Parameters.AddWithValue("$imageId", imageId.ToString("D"));
+            command.ExecuteNonQuery();
+        }
+
+        transaction.Commit();
     }
 
     public void DeleteAsset(Guid imageId)

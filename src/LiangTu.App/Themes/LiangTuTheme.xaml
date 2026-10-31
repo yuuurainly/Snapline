@@ -23,8 +23,9 @@
     <Color x:Key="Color.AccentHover">#68B3A3</Color>
     <Color x:Key="Color.AccentPressed">#5AA293</Color>
     <Color x:Key="Color.AccentSoft">#E7F3EF</Color>
-    <Color x:Key="Color.Rope">#E1DFD4</Color>
-    <Color x:Key="Color.RopeShadow">#68706B</Color>
+    <Color x:Key="Color.Rope">#EAE6DA</Color>
+    <Color x:Key="Color.RopeShadow">#59615C</Color>
+    <Color x:Key="Color.RopeFiber">#B8FFFFFF</Color>
     <Color x:Key="Color.Danger">#B65F5F</Color>
     <Color x:Key="Color.White">#FFFFFF</Color>
 
@@ -50,6 +51,7 @@
     <SolidColorBrush x:Key="AccentSoftBrush" Color="{StaticResource Color.AccentSoft}" />
     <SolidColorBrush x:Key="RopeBrush" Color="{StaticResource Color.Rope}" />
     <SolidColorBrush x:Key="RopeShadowBrush" Color="{StaticResource Color.RopeShadow}" />
+    <SolidColorBrush x:Key="RopeFiberBrush" Color="{StaticResource Color.RopeFiber}" />
     <SolidColorBrush x:Key="DangerBrush" Color="{StaticResource Color.Danger}" />
     <SolidColorBrush x:Key="WhiteBrush" Color="{StaticResource Color.White}" />
     <SolidColorBrush x:Key="WhiteHairlineBrush" Color="#55FFFFFF" />
@@ -64,24 +66,28 @@
     <SolidColorBrush x:Key="FloatingPillBorderBrush" Color="#38FFFFFF" />
     <SolidColorBrush x:Key="CardEdgeBrush" Color="#D9FFFFFF" />
     <LinearGradientBrush x:Key="GlassInnerBorderBrush" StartPoint="0,0" EndPoint="1,1">
-        <GradientStop Offset="0" Color="#F5FFFFFF" />
-        <GradientStop Offset="0.52" Color="#E8F4F3EE" />
-        <GradientStop Offset="1" Color="#A8D9E0DB" />
+        <GradientStop Offset="0" Color="#FAFFFFFF" />
+        <GradientStop Offset="0.56" Color="#F3F5F4EE" />
+        <GradientStop Offset="1" Color="#D8E5E7DF" />
     </LinearGradientBrush>
     <LinearGradientBrush x:Key="GlassOuterBorderBrush" StartPoint="0,0" EndPoint="1,1">
-        <GradientStop Offset="0" Color="#D06A767D" />
-        <GradientStop Offset="0.32" Color="#D0475259" />
-        <GradientStop Offset="0.72" Color="#C4374046" />
-        <GradientStop Offset="1" Color="#B6252B30" />
+        <GradientStop Offset="0" Color="#FFFFFFFF" />
+        <GradientStop Offset="0.46" Color="#FFF6F3E9" />
+        <GradientStop Offset="0.78" Color="#FFEAE8DE" />
+        <GradientStop Offset="1" Color="#FFD8DCD6" />
     </LinearGradientBrush>
     <LinearGradientBrush x:Key="GlassHighlightBrush" StartPoint="0,0" EndPoint="1,1">
-        <GradientStop Offset="0" Color="#B8FFFFFF" />
-        <GradientStop Offset="0.36" Color="#3DFFFFFF" />
-        <GradientStop Offset="0.72" Color="#08FFFFFF" />
-        <GradientStop Offset="1" Color="#46FFFFFF" />
+        <GradientStop Offset="0" Color="#EAFFFFFF" />
+        <GradientStop Offset="0.46" Color="#72FFFFFF" />
+        <GradientStop Offset="1" Color="#10FFFFFF" />
     </LinearGradientBrush>
+    <SolidColorBrush x:Key="GlassOuterEdgeBrush" Color="#7A858D88" />
     <SolidColorBrush x:Key="GlassSelectionBrush" Color="#D9F4F7F1" />
-    <SolidColorBrush x:Key="GlassFrameFillBrush" Color="#38252A30" />
+    <SolidColorBrush x:Key="GlassFrameFillBrush" Color="#30252A30" />
+    <SolidColorBrush x:Key="GlassRimBrush" Color="#B9DDE4DF" />
+    <SolidColorBrush x:Key="GlassShadeBrush" Color="#70333A40" />
+    <SolidColorBrush x:Key="BasketMetalBrush" Color="#C9D5D9D5" />
+    <SolidColorBrush x:Key="BasketMetalDarkBrush" Color="#8A737C78" />
     <SolidColorBrush x:Key="TransparentBrush" Color="Transparent" />
     <LinearGradientBrush x:Key="ClothespinBrush" StartPoint="0,0" EndPoint="0,1">
         <GradientStop Offset="0" Color="#D1A477" />
@@ -109,8 +115,8 @@
     <DropShadowEffect x:Key="CardShadow"
                       BlurRadius="18"
                       Direction="270"
-                      ShadowDepth="4"
-                      Opacity="0.11"
+                      ShadowDepth="3"
+                      Opacity="0.07"
                       Color="#1B2220"
                       x:Shared="False" />
     <DropShadowEffect x:Key="SoftWindowShadow"
@@ -135,10 +141,10 @@
                       Color="#161D19"
                       x:Shared="False" />
     <DropShadowEffect x:Key="RopeCardShadow"
-                      BlurRadius="18"
+                      BlurRadius="20"
                       Direction="270"
-                      ShadowDepth="5"
-                      Opacity="0.20"
+                      ShadowDepth="4"
+                      Opacity="0.16"
                       Color="#111713"
                       x:Shared="False" />
     <DropShadowEffect x:Key="HotZoneShadow"

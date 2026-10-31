@@ -383,11 +383,45 @@ public partial class RopeWindow : Window
     private void RopeCard_MouseEnter(object sender, MouseEventArgs e)
     {
         BeginHoverInteraction();
+        SetCardTrashVisibility(sender, visible: true);
     }
 
     private void RopeCard_MouseLeave(object sender, MouseEventArgs e)
     {
+        SetCardTrashVisibility(sender, visible: false);
         EndHoverInteraction();
+    }
+
+    private void SetCardTrashVisibility(object sender, bool visible)
+    {
+        if (sender is not DependencyObject root)
+        {
+            return;
+        }
+
+        var button = FindTemplateElement<Button>(root, "CardTrashButton");
+        if (button is null)
+        {
+            return;
+        }
+
+        button.BeginAnimation(UIElement.OpacityProperty, null);
+        if (!ShouldAnimate)
+        {
+            button.Opacity = visible ? 1 : 0;
+            button.IsHitTestVisible = visible;
+            return;
+        }
+
+        button.IsHitTestVisible = visible;
+        button.BeginAnimation(
+            UIElement.OpacityProperty,
+            new DoubleAnimation(
+                visible ? 1 : 0,
+                TimeSpan.FromMilliseconds(visible ? 140 : 100))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+            });
     }
 
     private void InteractiveArea_MouseEnter(object sender, MouseEventArgs e)
@@ -996,7 +1030,7 @@ public partial class RopeWindow : Window
         try
         {
             await _library.DeleteAssetsAsync([item.Item.Image]);
-            ToastRequested?.Invoke(this, "截图已删除");
+            ToastRequested?.Invoke(this, "已移入回收站");
         }
         catch (Exception ex)
         {

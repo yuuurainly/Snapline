@@ -23,7 +23,7 @@
 | 剪贴板监听 | `ClipboardMonitor`、`ClipboardService` | `CapturePipeline.cs` | C | 融合序列号和串行采集 |
 | 晾衣绳布局 | `RopeWindow.xaml`、`RopeRail` | `ShelfWindow.cs` | B | 保留透明窗口和玻璃相框 |
 | 动画状态 | `RopeWindow.xaml.cs` 局部关键帧 | `SpringMotion`、`ShelfWindow` | C | 后续阶段引入共享弹簧 |
-| 图片篮子 | `LibraryWindow` | `BasketWindow.cs` | C | 保留窗口，后续补待挂/批处理 |
+| 图片篮子 | `LibraryWindow` | `BasketWindow.cs` | C | 待挂/全部、预览和批处理已实施，虚拟化后续 |
 | 图片编辑 | `EditorWindow` | `ImageEditorWindow` + Filerobot | A + E | 保留轻量编辑，高级编辑待确认 |
 | 编辑同步 | `ImageLibraryService.SaveEditedImageAsync` | `RefreshEditedImage` | A | 保留原位保存和恢复日志 |
 | 桌面贴图 | `PinManager`、`PinWindow` | `PinnedImageWindow` | A | 保留 SQLite 贴图实例 |
@@ -265,7 +265,7 @@ ImageLibraryService
 
 - 回收站窗口已接入托盘和图片库，但桌面交互仍需实机验收。
 - 跨卷文件复制仍可能耗时。
-- 回收站清理策略尚未自动执行。
+- 启动时会清理超过 30 天的回收站记录。
 
 回滚：
 
@@ -460,7 +460,7 @@ HwndSource WM_CLIPBOARDUPDATE
 
 ### 决策
 
-策略 C，后续 UI 阶段实施。
+策略 C，第三阶段已实施主要工作流。
 
 本阶段建立：
 
@@ -469,18 +469,21 @@ HwndSource WM_CLIPBOARDUPDATE
 - 图片所有权。
 - 回收站对象和恢复接口。
 
-后续：
+已实施：
 
 - 待挂/全部。
 - 右侧预览。
-- 虚拟化列表。
 - 批量挂绳/取下。
 - 回收站窗口。
+
+后续：
+
+- 虚拟化列表。
 
 风险：
 
 - 当前库仍使用 `WrapPanel`，大数据量会变慢。
-- 回收站窗口已接入，待挂/全部和虚拟化仍属于后续 UI 阶段。
+- 回收站窗口、待挂/全部和批处理已接入；虚拟化仍属于后续性能阶段。
 
 回滚：
 

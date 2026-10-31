@@ -57,6 +57,11 @@ public sealed class ImageLibraryService
         return Task.Run(_repository.GetAssets);
     }
 
+    public Task<IReadOnlyList<LibraryEntry>> GetLibraryEntriesAsync()
+    {
+        return Task.Run(_repository.GetLibraryEntries);
+    }
+
     public Task<ImageAsset?> GetAssetAsync(Guid id)
     {
         return Task.Run(() => _repository.GetAsset(id));
@@ -84,6 +89,11 @@ public sealed class ImageLibraryService
     public Task<BitmapSource> LoadFullImageAsync(ImageAsset asset)
     {
         return Task.Run(() => ImageCodec.Load(asset.FilePath));
+    }
+
+    public Task<BitmapSource> LoadPreviewImageAsync(ImageAsset asset, int decodePixelWidth = 960)
+    {
+        return Task.Run(() => ImageCodec.Load(asset.FilePath, decodePixelWidth));
     }
 
     public async Task<ImageAsset> ImportBitmapAsync(BitmapSource image, ImageSourceType sourceType)
@@ -140,10 +150,9 @@ public sealed class ImageLibraryService
         RopeChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    public async Task RemoveAssetFromRopeAsync(Guid imageId)
+    public Task RemoveAssetFromRopeAsync(Guid imageId)
     {
-        await Task.Run(() => _repository.RemoveAssetFromRope(imageId));
-        RopeChanged?.Invoke(this, EventArgs.Empty);
+        return UnmountAssetsAsync([imageId]);
     }
 
     public async Task<int> DeleteAssetsAsync(IReadOnlyCollection<ImageAsset> assets)
@@ -337,10 +346,49 @@ public sealed class ImageLibraryService
         }
     }
 
-    public async Task PromoteToRopeAsync(ImageAsset asset)
+    public Task PromoteToRopeAsync(ImageAsset asset)
     {
-        await Task.Run(() => _repository.PromoteToRope(asset.Id));
-        RopeChanged?.Invoke(this, EventArgs.Empty);
+        return MountAssetsAsync([asset.Id]);
+    }
+
+    public async Task<int> MountAssetsAsync(IReadOnlyCollection<Guid> imageIds)
+    {
+        if (imageIds.Count == 0)
+        {
+            return 0;
+        }
+
+        await _importGate.WaitAsync();
+        try
+        {
+            await Task.Run(() => _repository.PromoteAssetsToRope(imageIds.Distinct().ToList()));
+            RopeChanged?.Invoke(this, EventArgs.Empty);
+            return imageIds.Distinct().Count();
+        }
+        finally
+        {
+            _importGate.Release();
+        }
+    }
+
+    public async Task<int> UnmountAssetsAsync(IReadOnlyCollection<Guid> imageIds)
+    {
+        if (imageIds.Count == 0)
+        {
+            return 0;
+        }
+
+        await _importGate.WaitAsync();
+        try
+        {
+            await Task.Run(() => _repository.RemoveAssetsFromRope(imageIds.Distinct().ToList()));
+            RopeChanged?.Invoke(this, EventArgs.Empty);
+            return imageIds.Distinct().Count();
+        }
+        finally
+        {
+            _importGate.Release();
+        }
     }
 
     public async Task<ImageAsset> SaveEditedImageAsync(ImageAsset asset, byte[] pngBytes)
