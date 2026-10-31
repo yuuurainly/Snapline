@@ -168,25 +168,126 @@
             </Button.Template>
         </Button>
 
+        <Button x:Name="OverflowButton"
+                Width="100"
+                Height="150"
+                Margin="0,8,82,0"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Top"
+                Padding="0"
+                Panel.ZIndex="1"
+                Background="Transparent"
+                BorderThickness="0"
+                Cursor="Hand"
+                ToolTip="还有图片在图片篮子中"
+                AutomationProperties.Name="打开包含其余图片的图片篮子"
+                MouseEnter="InteractiveArea_MouseEnter"
+                MouseLeave="InteractiveArea_MouseLeave"
+                Click="BasketButton_Click"
+                Visibility="Collapsed">
+            <Button.Template>
+                <ControlTemplate TargetType="{x:Type Button}">
+                    <Border Background="#01FFFFFF">
+                        <ContentPresenter />
+                    </Border>
+                </ControlTemplate>
+            </Button.Template>
+            <Grid Width="100" Height="150">
+                <controls:RopeOverflowStack x:Name="OverflowStackView"
+                                            Width="100"
+                                            Height="150"
+                                            IsHitTestVisible="False" />
+
+                <Grid Width="22"
+                      Height="38"
+                      HorizontalAlignment="Center"
+                      VerticalAlignment="Top"
+                      IsHitTestVisible="False">
+                    <Grid.Effect>
+                        <StaticResource ResourceKey="FloatingControlShadow" />
+                    </Grid.Effect>
+                    <Path Width="3"
+                          Height="8"
+                          HorizontalAlignment="Center"
+                          VerticalAlignment="Top"
+                          Stroke="{StaticResource RopeBrush}"
+                          StrokeThickness="1.3"
+                          Data="M 0,0 L 0,8" />
+                    <Border Width="7"
+                            Height="25"
+                            Margin="0,6,6,0"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Top"
+                            Background="{StaticResource ClothespinBrush}"
+                            BorderBrush="{StaticResource ClothespinSeamBrush}"
+                            BorderThickness="1"
+                            CornerRadius="3">
+                        <Border.RenderTransform>
+                            <RotateTransform Angle="-3" />
+                        </Border.RenderTransform>
+                    </Border>
+                    <Border Width="7"
+                            Height="25"
+                            Margin="6,6,0,0"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Top"
+                            Background="{StaticResource ClothespinBrush}"
+                            BorderBrush="{StaticResource ClothespinSeamBrush}"
+                            BorderThickness="1"
+                            CornerRadius="3">
+                        <Border.RenderTransform>
+                            <RotateTransform Angle="3" />
+                        </Border.RenderTransform>
+                    </Border>
+                    <Border Width="14"
+                            Height="2"
+                            Margin="0,19,0,0"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Top"
+                            Background="{StaticResource ClothespinSpringBrush}"
+                            CornerRadius="1" />
+                </Grid>
+
+                <Border Margin="0,0,0,6"
+                        Padding="7,2"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Bottom"
+                        Background="{StaticResource FloatingPillBrush}"
+                        BorderBrush="{StaticResource FloatingPillBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="9"
+                        IsHitTestVisible="False">
+                    <TextBlock x:Name="OverflowCountText"
+                               Foreground="{StaticResource DarkTextBrush}"
+                               FontSize="10"
+                               FontWeight="SemiBold"
+                               Text="0" />
+                </Border>
+            </Grid>
+        </Button>
+
         <ListBox x:Name="RopeList"
-                 Margin="32,2,86,0"
+                 Margin="86,2,86,0"
                  VerticalAlignment="Top"
                  Background="{x:Null}"
                  BorderThickness="0"
                  Padding="0"
                  Panel.ZIndex="0"
-                 ScrollViewer.HorizontalScrollBarVisibility="Hidden"
+                 HorizontalContentAlignment="Center"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                  ScrollViewer.VerticalScrollBarVisibility="Disabled"
                  SelectionMode="Single"
-                 PreviewMouseWheel="RopeList_PreviewMouseWheel"
-                 ScrollViewer.ScrollChanged="RopeList_ScrollChanged"
                  PreviewMouseLeftButtonDown="RopeList_PreviewMouseLeftButtonDown"
                  PreviewMouseLeftButtonUp="RopeList_PreviewMouseLeftButtonUp"
                  PreviewMouseMove="RopeList_PreviewMouseMove"
                  KeyDown="RopeList_KeyDown">
             <ListBox.ItemsPanel>
                 <ItemsPanelTemplate>
-                    <StackPanel Orientation="Horizontal" />
+                    <controls:RopeCardsPanel Spacing="14"
+                                             VerticalSag="24"
+                                             BaseTop="3"
+                                             HorizontalAlignment="Center"
+                                             Width="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType={x:Type ListBox}}}" />
                 </ItemsPanelTemplate>
             </ListBox.ItemsPanel>
             <ListBox.ItemContainerStyle>
@@ -195,6 +296,8 @@
                     <Setter Property="Padding" Value="0" />
                     <Setter Property="Background" Value="{x:Null}" />
                     <Setter Property="BorderThickness" Value="0" />
+                    <Setter Property="HorizontalContentAlignment" Value="Left" />
+                    <Setter Property="VerticalContentAlignment" Value="Top" />
                     <Setter Property="FocusVisualStyle" Value="{x:Null}" />
                     <Setter Property="RenderTransformOrigin" Value="0.5,0.5" />
                     <Setter Property="Template">

@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -27,6 +28,8 @@ public partial class RopeWindow : Window
     private readonly DispatcherTimer _longPressTimer;
     private readonly HashSet<Guid> _knownRopeImageIds = [];
     private readonly HashSet<Guid> _pendingHangImageIds = [];
+    private readonly ObservableCollection<RopeImageViewModel> _visibleRopeItems = [];
+    private IReadOnlyList<RopeImageViewModel> _allRopeViewModels = [];
     private RopeAutoHideStateMachine _visibility;
     private HwndSource? _source;
     private RopeImageViewModel? _pressedItem;
@@ -65,6 +68,7 @@ public partial class RopeWindow : Window
         _clipboardMonitor = clipboardMonitor;
         _visibility = CreateVisibilityState();
         InitializeComponent();
+        RopeList.ItemsSource = _visibleRopeItems;
         Height = ContentHeight;
         var monitor = ScreenGeometry.GetMonitorFromPoint(0, 0);
         var monitorTop = monitor.Bounds.Top / monitor.Scale;
@@ -96,7 +100,7 @@ public partial class RopeWindow : Window
         SourceInitialized += RopeWindow_SourceInitialized;
         Closed += RopeWindow_Closed;
         Loaded += RopeWindow_Loaded;
-        SizeChanged += (_, _) => UpdateRopeAttachmentOffsets();
+        SizeChanged += (_, _) => ApplyRopePresentation();
         _library.RopeChanged += Library_RopeChanged;
         _clipboardMonitor.ClipboardChanged += ClipboardMonitor_ClipboardChanged;
         _hotkeys.Pressed += Hotkeys_Pressed;
@@ -209,7 +213,9 @@ public partial class RopeWindow : Window
         _refreshInProgress = true;
         try
         {
-            var items = await _library.GetRopeItemsAsync();
+            var items = (await _library.GetRopeItemsAsync())
+                .OrderByDescending(item => item.SortPosition)
+                .ToList();
             var newImageIds = _hasLoadedRope
                 ? items
                     .Where(item => !_knownRopeImageIds.Contains(item.Image.Id))
@@ -231,18 +237,18 @@ public partial class RopeWindow : Window
                 _pendingHangImageIds.Add(imageId);
             }
 
-            RopeList.ItemsSource = viewModels;
+            _allRopeViewModels = viewModels;
+            ApplyRopePresentation();
             EmptyState.Visibility = viewModels.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
             if (viewModels.Count > 0)
             {
-                RopeList.SelectedIndex = viewModels.Count - 1;
-                await Dispatcher.InvokeAsync(
-                    () => RopeList.ScrollIntoView(RopeList.SelectedItem),
-                    DispatcherPriority.Background);
+                if (RopeList.SelectedItem is null)
+                {
+                    RopeList.SelectedIndex = 0;
+                }
             }
 
-            await Dispatcher.InvokeAsync(UpdateRopeAttachmentOffsets, DispatcherPriority.Loaded);
             await Dispatcher.InvokeAsync(PlayPendingHangAnimations, DispatcherPriority.Loaded);
         }
         catch (Exception ex)
@@ -625,94 +631,128 @@ public partial class RopeWindow : Window
 
             _pendingHangImageIds.Remove(imageId);
             var delay = TimeSpan.FromMilliseconds(animationIndex++ * 45);
-            var transform = new TranslateTransform(0, -34);
-            container.RenderTransform = transform;
             container.Opacity = 0;
             container.IsHitTestVisible = false;
 
-            var dropAnimation = new DoubleAnimationUsingKeyFrames
+            var reveal = new DoubleAnimation(
+                1,
+                TimeSpan.FromMilliseconds(220))
             {
                 BeginTime = delay,
-                Duration = TimeSpan.FromMilliseconds(380),
-                FillBehavior = FillBehavior.HoldEnd,
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
             };
-            dropAnimation.KeyFrames.Add(new SplineDoubleKeyFrame(
-                3,
-                KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(270)),
-                new KeySpline(0.18, 0.86, 0.28, 1)));
-            dropAnimation.KeyFrames.Add(new SplineDoubleKeyFrame(
-                -1,
-                KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(330)),
-                new KeySpline(0.42, 0, 0.56, 1)));
-            dropAnimation.KeyFrames.Add(new EasingDoubleKeyFrame(
-                0,
-                KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(380)),
-                new CubicEase { EasingMode = EasingMode.EaseOut }));
-            dropAnimation.Completed += (_, _) =>
-            {
-                container.RenderTransform = null;
-                container.Opacity = 1;
-                container.IsHitTestVisible = true;
-                UpdateRopeAttachmentOffsets();
-            };
-
-            transform.BeginAnimation(TranslateTransform.YProperty, dropAnimation);
-            container.BeginAnimation(
-                OpacityProperty,
-                new DoubleAnimation(1, TimeSpan.FromMilliseconds(150))
-                {
-                    BeginTime = delay,
-                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
-                });
+            reveal.Completed += (_, _) => container.IsHitTestVisible = true;
+            container.BeginAnimation(OpacityProperty, reveal);
         }
     }
 
-    private void UpdateRopeAttachmentOffsets()
+    private void ApplyRopePresentation()
     {
-        if (!IsLoaded || RopeRail.ActualWidth <= 1 || RopeList.Items.Count == 0)
+        if (_allRopeViewModels.Count == 0)
         {
+            _visibleRopeItems.Clear();
+            OverflowStackView.ItemsSource = null;
+            OverflowButton.Visibility = Visibility.Collapsed;
             return;
         }
 
-        RopeList.UpdateLayout();
-        var listTop = RopeList.TranslatePoint(new Point(0, 0), RopeContent).Y;
-        foreach (var item in RopeList.Items.OfType<RopeImageViewModel>())
+        var selectedId = (RopeList.SelectedItem as RopeImageViewModel)?.Id;
+        const double balancedMargin = 86;
+        var initialAvailable = Math.Max(180, Width - (balancedMargin * 2));
+        var visibleCount = ComputeVisibleCount(initialAvailable);
+        var hasOverflow = visibleCount < _allRopeViewModels.Count;
+        var rightReserve = hasOverflow ? 190d : 86d;
+        var leftReserve = hasOverflow ? 190d : 86d;
+        RopeList.Margin = new Thickness(leftReserve, 2, rightReserve, 0);
+        if (hasOverflow)
         {
-            if (RopeList.ItemContainerGenerator.ContainerFromItem(item) is not ListBoxItem container)
+            visibleCount = ComputeVisibleCount(Math.Max(180, Width - (leftReserve + rightReserve)));
+        }
+
+        visibleCount = Math.Clamp(visibleCount, 1, _allRopeViewModels.Count);
+        SynchronizeVisibleItems(_allRopeViewModels.Take(visibleCount).ToList());
+        var hidden = _allRopeViewModels.Skip(visibleCount).ToList();
+        OverflowStackView.ItemsSource = hidden.Take(5).Reverse().ToList();
+        OverflowCountText.Text = hidden.Count.ToString();
+        OverflowButton.Visibility = hidden.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+
+        if (selectedId is not null)
+        {
+            var selectedIndex = _visibleRopeItems
+                .Select((item, index) => (item, index))
+                .FirstOrDefault(entry => entry.item.Id == selectedId)
+                .index;
+            if (selectedIndex > 0)
             {
+                RopeList.SelectedIndex = selectedIndex;
+            }
+        }
+    }
+
+    private int ComputeVisibleCount(double availableWidth)
+    {
+        var maximumVisible = Width switch
+        {
+            >= 1200 => 3,
+            >= 900 => 3,
+            _ => 1,
+        };
+        var used = 0d;
+        var count = 0;
+        const double spacing = 14;
+        foreach (var item in _allRopeViewModels)
+        {
+            var needed = item.FrameWidth + 10 + (count == 0 ? 0 : spacing);
+            if (count > 0 && used + needed > availableWidth)
+            {
+                break;
+            }
+
+            used += needed;
+            count++;
+        }
+
+        return Math.Clamp(count, 1, maximumVisible);
+    }
+
+    private void SynchronizeVisibleItems(IReadOnlyList<RopeImageViewModel> target)
+    {
+        for (var index = _visibleRopeItems.Count - 1; index >= 0; index--)
+        {
+            if (target.All(item => item.Id != _visibleRopeItems[index].Id))
+            {
+                _visibleRopeItems.RemoveAt(index);
+            }
+        }
+
+        for (var index = 0; index < target.Count; index++)
+        {
+            var desired = target[index];
+            var existing = -1;
+            for (var candidate = index; candidate < _visibleRopeItems.Count; candidate++)
+            {
+                if (_visibleRopeItems[candidate].Id == desired.Id)
+                {
+                    existing = candidate;
+                    break;
+                }
+            }
+
+            if (existing < 0)
+            {
+                _visibleRopeItems.Insert(index, desired);
                 continue;
             }
 
-            var center = container.TranslatePoint(
-                new Point(container.ActualWidth / 2, 0),
-                RopeContent);
-            var ropeY = RopeRail.GetCurveYAt(center.X);
-            var offset = Math.Max(0, ropeY - 7 - listTop);
-            container.Margin = new Thickness(0, offset, 4, 0);
-        }
-    }
+            if (existing != index)
+            {
+                _visibleRopeItems.Move(existing, index);
+            }
 
-    private void RopeList_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
-    {
-        var scroll = FindVisualChild<ScrollViewer>(RopeList);
-        if (scroll is null || scroll.ScrollableWidth <= 0)
-        {
-            return;
-        }
-
-        scroll.ScrollToHorizontalOffset(
-            Math.Clamp(
-                scroll.HorizontalOffset - e.Delta,
-                0,
-                scroll.ScrollableWidth));
-        e.Handled = true;
-    }
-
-    private void RopeList_ScrollChanged(object sender, ScrollChangedEventArgs e)
-    {
-        if (e.HorizontalChange != 0)
-        {
-            UpdateRopeAttachmentOffsets();
+            if (!Equals(_visibleRopeItems[index], desired))
+            {
+                _visibleRopeItems[index] = desired;
+            }
         }
     }
 
@@ -1190,32 +1230,6 @@ public partial class RopeWindow : Window
             }
 
             var nested = FindTemplateElement<T>(child, name);
-            if (nested is not null)
-            {
-                return nested;
-            }
-        }
-
-        return null;
-    }
-
-    private static T? FindVisualChild<T>(DependencyObject? root)
-        where T : DependencyObject
-    {
-        if (root is null)
-        {
-            return null;
-        }
-
-        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
-        {
-            var child = VisualTreeHelper.GetChild(root, index);
-            if (child is T match)
-            {
-                return match;
-            }
-
-            var nested = FindVisualChild<T>(child);
             if (nested is not null)
             {
                 return nested;
