@@ -12,29 +12,39 @@ public sealed class ImageLibraryService
     private readonly ImageRepository _repository;
     private readonly ThumbnailService _thumbnails;
     private readonly AppPaths _paths;
+    private readonly string? _migrationBackupPath;
     private readonly SemaphoreSlim _importGate = new(1, 1);
+    private static readonly TimeSpan TrashRetention = TimeSpan.FromDays(30);
 
     public ImageLibraryService(
         AppSettingsAccessor settings,
         ImageRepository repository,
         ThumbnailService thumbnails,
-        AppPaths paths)
+        AppPaths paths,
+        string? migrationBackupPath = null)
     {
         _settings = settings;
         _repository = repository;
         _thumbnails = thumbnails;
         _paths = paths;
+        _migrationBackupPath = migrationBackupPath;
     }
 
     public event EventHandler? RopeChanged;
 
     public event EventHandler<ImageAsset>? AssetUpdated;
 
+    public event EventHandler<ImageAsset>? AssetTrashed;
+
+    public event EventHandler<ImageAsset>? AssetRestored;
+
     public event EventHandler<ImageAsset>? AssetDeleted;
+
+    public event EventHandler<string>? Warning;
 
     public Task InitializeAsync()
     {
-        return Task.Run(_repository.Initialize);
+        return Task.Run(() => _repository.Initialize(_migrationBackupPath));
     }
 
     public Task<IReadOnlyList<RopeItem>> GetRopeItemsAsync()
@@ -146,15 +156,172 @@ public sealed class ImageLibraryService
         await _importGate.WaitAsync();
         try
         {
-            await Task.Run(() =>
+            var prepared = await Task.Run(() =>
             {
-                foreach (var asset in assets)
+                var pending = new List<(ImageAsset Asset, TrashItem Item)>();
+                try
                 {
-                    _repository.DeleteAsset(asset.Id);
-                    TryDelete(asset.FilePath);
-                    _thumbnails.DeleteCachedThumbnails(asset.Id);
+                    foreach (var asset in assets)
+                    {
+                        if (_repository.GetTrashItem(asset.Id) is not null)
+                        {
+                            continue;
+                        }
+
+                        pending.Add((asset, PrepareTrashItem(asset)));
+                    }
+
+                    _repository.MoveAssetsToTrash(pending.Select(entry => entry.Item).ToList());
+                    return pending;
+                }
+                catch
+                {
+                    foreach (var entry in pending)
+                    {
+                        TryDelete(entry.Item.TrashPath);
+                    }
+
+                    throw;
                 }
             });
+
+            foreach (var entry in prepared)
+            {
+                _thumbnails.DeleteCachedThumbnails(entry.Asset.Id);
+                try
+                {
+                    if (File.Exists(entry.Asset.FilePath))
+                    {
+                        File.Delete(entry.Asset.FilePath);
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    Warning?.Invoke(
+                        this,
+                        $"图片已安全移入回收站，但原位置文件未能清理：{Path.GetFileName(entry.Asset.FilePath)}");
+                }
+
+                AssetTrashed?.Invoke(this, entry.Asset);
+            }
+
+            RopeChanged?.Invoke(this, EventArgs.Empty);
+            return prepared.Count;
+        }
+        finally
+        {
+            _importGate.Release();
+        }
+    }
+
+    public Task<IReadOnlyList<TrashItem>> GetTrashItemsAsync()
+    {
+        return Task.Run(_repository.GetTrashItems);
+    }
+
+    public async Task<int> PurgeExpiredTrashAsync()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var expired = (await GetTrashItemsAsync())
+            .Where(item => item.ExpiresAt <= now)
+            .Select(item => item.ImageId)
+            .ToList();
+        return expired.Count == 0
+            ? 0
+            : await PermanentlyDeleteAssetsAsync(expired);
+    }
+
+    public async Task<int> RestoreAssetsAsync(IReadOnlyCollection<Guid> imageIds)
+    {
+        if (imageIds.Count == 0)
+        {
+            return 0;
+        }
+
+        await _importGate.WaitAsync();
+        try
+        {
+            var prepared = await Task.Run(() =>
+            {
+                var restores = new List<PreparedRestore>();
+                try
+                {
+                    foreach (var imageId in imageIds.Distinct())
+                    {
+                        var trash = _repository.GetTrashItem(imageId)
+                                    ?? throw new InvalidOperationException("图片不在回收站中。");
+                        restores.Add(PrepareRestore(trash));
+                    }
+
+                    _repository.RestoreAssets(restores.Select(entry => entry.Restore).ToList());
+                    return restores;
+                }
+                catch
+                {
+                    foreach (var entry in restores.Where(entry => entry.CreatedFile))
+                    {
+                        TryDelete(entry.Restore.FilePath);
+                    }
+
+                    throw;
+                }
+            });
+
+            var restoredAssets = new List<ImageAsset>(prepared.Count);
+            foreach (var entry in prepared)
+            {
+                TryDelete(entry.Trash.TrashPath);
+                _thumbnails.DeleteCachedThumbnails(entry.Trash.ImageId);
+                var asset = await GetAssetAsync(entry.Trash.ImageId);
+                if (asset is not null)
+                {
+                    restoredAssets.Add(asset);
+                    AssetRestored?.Invoke(this, asset);
+                }
+            }
+
+            RopeChanged?.Invoke(this, EventArgs.Empty);
+            return restoredAssets.Count;
+        }
+        finally
+        {
+            _importGate.Release();
+        }
+    }
+
+    public async Task<int> PermanentlyDeleteAssetsAsync(IReadOnlyCollection<Guid> imageIds)
+    {
+        if (imageIds.Count == 0)
+        {
+            return 0;
+        }
+
+        await _importGate.WaitAsync();
+        try
+        {
+            var trashItems = await Task.Run(() =>
+                imageIds.Distinct()
+                    .Select(_repository.GetTrashItem)
+                    .Where(item => item is not null)
+                    .Cast<TrashItem>()
+                    .ToList());
+            if (trashItems.Count == 0)
+            {
+                return 0;
+            }
+
+            var assets = trashItems
+                .Select(item => _repository.GetAssetIncludingTrashed(item.ImageId))
+                .Where(asset => asset is not null)
+                .Cast<ImageAsset>()
+                .ToList();
+            await Task.Run(() =>
+                _repository.PermanentlyDeleteAssets(trashItems.Select(item => item.ImageId).ToList()));
+            foreach (var item in trashItems)
+            {
+                TryDelete(item.TrashPath);
+                _thumbnails.DeleteCachedThumbnails(item.ImageId);
+            }
 
             foreach (var asset in assets)
             {
@@ -162,7 +329,7 @@ public sealed class ImageLibraryService
             }
 
             RopeChanged?.Invoke(this, EventArgs.Empty);
-            return assets.Count;
+            return trashItems.Count;
         }
         finally
         {
@@ -204,6 +371,33 @@ public sealed class ImageLibraryService
             return existing;
         }
 
+        var trashed = _repository.FindTrashByHash(contentHash);
+        if (trashed is not null)
+        {
+            var prepared = PrepareRestore(trashed);
+            try
+            {
+                _repository.RestoreAssets([prepared.Restore]);
+            }
+            catch
+            {
+                if (prepared.CreatedFile)
+                {
+                    TryDelete(prepared.Restore.FilePath);
+                }
+
+                throw;
+            }
+
+            TryDelete(trashed.TrashPath);
+            _thumbnails.DeleteCachedThumbnails(trashed.ImageId);
+            var restored = _repository.GetAsset(trashed.ImageId)
+                           ?? throw new InvalidOperationException("回收站图片恢复失败。");
+            _repository.PromoteToRope(restored.Id);
+            AssetRestored?.Invoke(this, restored);
+            return restored;
+        }
+
         var directory = _settings.Current.ScreenshotsDirectory;
         Directory.CreateDirectory(directory);
         var filePath = Path.Combine(
@@ -221,7 +415,8 @@ public sealed class ImageLibraryService
             now,
             image.PixelWidth,
             image.PixelHeight,
-            sourceType);
+            sourceType,
+            IsManaged: true);
 
         try
         {
@@ -257,6 +452,7 @@ public sealed class ImageLibraryService
             Path.GetDirectoryName(targetPath)!,
             $".{Path.GetFileNameWithoutExtension(targetPath)}.{Guid.NewGuid():N}.tmp");
         File.WriteAllBytes(temporaryPath, pngBytes);
+        var fileReplaced = false;
 
         try
         {
@@ -284,6 +480,7 @@ public sealed class ImageLibraryService
             {
                 File.Move(temporaryPath, targetPath);
             }
+            fileReplaced = true;
 
             var modifiedAt = DateTimeOffset.UtcNow;
             _repository.UpdateAssetContent(
@@ -305,6 +502,11 @@ public sealed class ImageLibraryService
         catch
         {
             TryDelete(temporaryPath);
+            if (!fileReplaced)
+            {
+                DeleteRecoveryJournal();
+            }
+
             throw;
         }
     }
@@ -374,6 +576,123 @@ public sealed class ImageLibraryService
         }
     }
 
+    private TrashItem PrepareTrashItem(ImageAsset asset)
+    {
+        if (!asset.IsManaged)
+        {
+            throw new InvalidOperationException("外部引用图片不能直接移入晾图回收站。");
+        }
+
+        if (!File.Exists(asset.FilePath))
+        {
+            throw new FileNotFoundException("图片文件不存在，无法移入回收站。", asset.FilePath);
+        }
+
+        Directory.CreateDirectory(_paths.TrashDirectory);
+        var extension = Path.GetExtension(asset.FilePath);
+        var trashPath = Path.Combine(
+            _paths.TrashDirectory,
+            $"{asset.Id:N}-{Guid.NewGuid():N}{extension}");
+        var temporaryPath = Path.Combine(
+            _paths.TrashDirectory,
+            $".{asset.Id:N}-{Guid.NewGuid():N}.tmp");
+        try
+        {
+            File.Copy(asset.FilePath, temporaryPath);
+            var verified = ImageCodec.Load(temporaryPath);
+            var copiedHash = ImageCodec.ComputeContentHash(verified);
+            if (!string.Equals(copiedHash, asset.ContentHash, StringComparison.Ordinal))
+            {
+                throw new InvalidDataException("图片移入回收站前的完整性校验失败。");
+            }
+
+            File.Move(temporaryPath, trashPath);
+            var now = DateTimeOffset.UtcNow;
+            return new TrashItem(
+                Guid.NewGuid(),
+                asset.Id,
+                trashPath,
+                asset.FilePath,
+                asset.ContentHash,
+                now,
+                now + TrashRetention);
+        }
+        catch
+        {
+            TryDelete(temporaryPath);
+            TryDelete(trashPath);
+            throw;
+        }
+    }
+
+    private PreparedRestore PrepareRestore(TrashItem trash)
+    {
+        if (!File.Exists(trash.TrashPath))
+        {
+            throw new FileNotFoundException("回收站中的图片文件不存在。", trash.TrashPath);
+        }
+
+        var content = ImageCodec.Load(trash.TrashPath);
+        var hash = ImageCodec.ComputeContentHash(content);
+        if (!string.Equals(hash, trash.ContentHash, StringComparison.Ordinal))
+        {
+            throw new InvalidDataException("回收站图片的完整性校验失败。");
+        }
+
+        var destination = trash.OriginalPath;
+        Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+        var existingMatches = false;
+        if (File.Exists(destination))
+        {
+            var existing = ImageCodec.Load(destination);
+            existingMatches = string.Equals(
+                ImageCodec.ComputeContentHash(existing),
+                trash.ContentHash,
+                StringComparison.Ordinal);
+            if (!existingMatches)
+            {
+                destination = BuildRestorePath(destination);
+            }
+        }
+
+        var temporaryPath = destination + $".{Guid.NewGuid():N}.restore.tmp";
+        try
+        {
+            if (!existingMatches)
+            {
+                File.Copy(trash.TrashPath, temporaryPath);
+                var verified = ImageCodec.Load(temporaryPath);
+                var copiedHash = ImageCodec.ComputeContentHash(verified);
+                if (!string.Equals(copiedHash, trash.ContentHash, StringComparison.Ordinal))
+                {
+                    throw new InvalidDataException("回收站图片恢复校验失败。");
+                }
+
+                File.Move(temporaryPath, destination);
+            }
+
+            return new PreparedRestore(
+                trash,
+                new AssetRestore(trash.ImageId, destination, DateTimeOffset.UtcNow),
+                CreatedFile: !existingMatches);
+        }
+        catch
+        {
+            TryDelete(temporaryPath);
+            throw;
+        }
+    }
+
+    private static string BuildRestorePath(string originalPath)
+    {
+        var directory = Path.GetDirectoryName(originalPath)!;
+        var name = Path.GetFileNameWithoutExtension(originalPath);
+        var extension = Path.GetExtension(originalPath);
+        return Path.Combine(
+            directory,
+            $"{name}-restored-{DateTime.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}{extension}");
+    }
+
     private static void WriteNewImageFile(string filePath, byte[] pngBytes)
     {
         var temporaryPath = filePath + $".{Guid.NewGuid():N}.tmp";
@@ -416,6 +735,11 @@ public sealed class ImageLibraryService
         string NewHash,
         int NewPixelWidth,
         int NewPixelHeight);
+
+    private sealed record PreparedRestore(
+        TrashItem Trash,
+        AssetRestore Restore,
+        bool CreatedFile);
 }
 
 public interface AppSettingsAccessor

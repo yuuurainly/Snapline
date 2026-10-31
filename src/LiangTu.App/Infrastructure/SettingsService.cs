@@ -69,11 +69,37 @@ public sealed class SettingsService : AppSettingsAccessor
         }
         catch (JsonException)
         {
+            PreserveUnreadableSettings();
             return new AppSettings();
         }
         catch (IOException)
         {
+            PreserveUnreadableSettings();
             return new AppSettings();
+        }
+        catch (UnauthorizedAccessException)
+        {
+            PreserveUnreadableSettings();
+            return new AppSettings();
+        }
+    }
+
+    private void PreserveUnreadableSettings()
+    {
+        try
+        {
+            var directory = Path.GetDirectoryName(_settingsPath)!;
+            var name = Path.GetFileNameWithoutExtension(_settingsPath);
+            var backupPath = Path.Combine(
+                directory,
+                $"{name}.corrupt-{DateTime.UtcNow:yyyyMMdd-HHmmss-fff}-{Guid.NewGuid():N}.json");
+            File.Move(_settingsPath, backupPath);
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
         }
     }
 

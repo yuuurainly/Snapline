@@ -17,6 +17,7 @@ public partial class App : Application
     private ImageRepository _repository = null!;
     private ImageLibraryService _library = null!;
     private ClipboardService _clipboard = null!;
+    private ClipboardCaptureCoordinator _clipboardCapture = null!;
     private ClipboardMonitor _clipboardMonitor = null!;
     private HotkeyService _hotkeys = null!;
     private ToastService _toast = null!;
@@ -58,6 +59,14 @@ public partial class App : Application
         {
             _paths = new AppPaths();
             _paths.EnsureDirectories();
+            var migrationBackup = new DatabaseMigrationBackupService(_paths)
+                .EnsureBackup(ImageRepository.CurrentSchemaVersion);
+            if (migrationBackup.BackupDirectory is not null)
+            {
+                Debug.WriteLine(
+                    $"Database backup created before migration: {migrationBackup.BackupDirectory}");
+            }
+
             _settings = new SettingsService(_paths);
             _settings.Current.Normalize();
 
@@ -66,18 +75,35 @@ public partial class App : Application
                 _settings,
                 _repository,
                 new ThumbnailService(_paths.ThumbnailDirectory),
-                _paths);
+                _paths,
+                migrationBackup.BackupDirectory);
+            _library.Warning += (_, message) => _toast?.Show(message);
             await _library.InitializeAsync();
             await _library.RecoverPendingEditAsync();
+            try
+            {
+                await _library.PurgeExpiredTrashAsync();
+            }
+            catch (Exception ex)
+            {
+                LogException(ex);
+            }
 
             _clipboard = new ClipboardService();
+            _clipboardCapture = new ClipboardCaptureCoordinator(_settings, _clipboard, _library);
             _clipboardMonitor = new ClipboardMonitor();
             _hotkeys = new HotkeyService();
             _toast = new ToastService();
             _pinManager = new PinManager(_repository, _library);
             _pinManager.NotificationRequested += (_, message) => _toast.Show(message);
 
-            _rope = new RopeWindow(_library, _settings, _clipboard, _hotkeys, _clipboardMonitor);
+            _rope = new RopeWindow(
+                _library,
+                _settings,
+                _clipboard,
+                _clipboardCapture,
+                _hotkeys,
+                _clipboardMonitor);
             MainWindow = _rope;
             WireRopeEvents();
             _rope.Show();
@@ -113,6 +139,7 @@ public partial class App : Application
         _pinManager?.Shutdown();
         _hotkeys?.Dispose();
         _clipboardMonitor?.Dispose();
+        _clipboardCapture?.Dispose();
         _tray?.Dispose();
         _activationRegistration?.Unregister(null);
         _showRequestedEvent?.Dispose();
@@ -173,6 +200,7 @@ public partial class App : Application
         _tray.ImportRequested += async (_, _) => await ImportFilesAsync();
         _tray.OpenFolderRequested += (_, _) => OpenScreenshotDirectory();
         _tray.LibraryRequested += (_, _) => OpenLibraryWindow();
+        _tray.TrashRequested += (_, _) => OpenTrashWindow();
         _tray.ExitRequested += (_, _) => ExitApplication();
     }
 
@@ -385,7 +413,25 @@ public partial class App : Application
             libraryWindow.PreviewRequested += async (_, asset) => await OpenPreviewAsync(asset);
             libraryWindow.EditRequested += async (_, asset) => await OpenEditorAsync(asset, libraryWindow);
             libraryWindow.PinRequested += async (_, asset) => await _pinManager.PinAssetAsync(asset);
+            libraryWindow.TrashRequested += (_, _) => OpenTrashWindow(libraryWindow);
             libraryWindow.ShowDialog();
+        }
+        finally
+        {
+            _rope.ResumeAutoHide();
+        }
+    }
+
+    private void OpenTrashWindow(Window? owner = null)
+    {
+        _rope.PauseAutoHide();
+        try
+        {
+            var trashWindow = new TrashWindow(_library)
+            {
+                Owner = owner ?? _rope,
+            };
+            trashWindow.ShowDialog();
         }
         finally
         {

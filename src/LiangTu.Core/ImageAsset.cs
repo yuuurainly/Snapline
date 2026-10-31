@@ -8,4 +8,5 @@ public sealed record ImageAsset(
     DateTimeOffset ModifiedAt,
     int PixelWidth,
     int PixelHeight,
-    ImageSourceType SourceType);
+    ImageSourceType SourceType,
+    bool IsManaged = true);

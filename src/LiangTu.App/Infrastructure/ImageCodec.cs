@@ -9,6 +9,7 @@ namespace LiangTu.App.Infrastructure;
 public static class ImageCodec
 {
     private const long MaximumPixelCount = 80_000_000;
+    private const int HashRowsPerChunk = 128;
 
     public static BitmapSource Load(string path, int? decodePixelWidth = null)
     {
@@ -84,15 +85,25 @@ public static class ImageCodec
         }
 
         var stride = converted.PixelWidth * 4;
-        var pixels = new byte[stride * converted.PixelHeight];
-        converted.CopyPixels(pixels, stride, 0);
-
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         Span<byte> dimensions = stackalloc byte[8];
         BitConverter.TryWriteBytes(dimensions[..4], converted.PixelWidth);
         BitConverter.TryWriteBytes(dimensions[4..], converted.PixelHeight);
         hash.AppendData(dimensions);
-        hash.AppendData(pixels);
+
+        var rows = Math.Min(HashRowsPerChunk, converted.PixelHeight);
+        var pixels = new byte[stride * rows];
+        for (var y = 0; y < converted.PixelHeight; y += rows)
+        {
+            var currentRows = Math.Min(rows, converted.PixelHeight - y);
+            converted.CopyPixels(
+                new Int32Rect(0, y, converted.PixelWidth, currentRows),
+                pixels,
+                stride,
+                0);
+            hash.AppendData(pixels.AsSpan(0, stride * currentRows));
+        }
+
         return Convert.ToHexStringLower(hash.GetHashAndReset());
     }
 

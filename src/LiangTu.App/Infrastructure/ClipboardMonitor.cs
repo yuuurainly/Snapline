@@ -10,7 +10,13 @@ public sealed class ClipboardMonitor : IDisposable
     {
         Detach();
         _window = window;
-        NativeMethods.AddClipboardFormatListener(window);
+        if (!NativeMethods.AddClipboardFormatListener(window))
+        {
+            _window = 0;
+            throw new System.ComponentModel.Win32Exception(
+                System.Runtime.InteropServices.Marshal.GetLastWin32Error(),
+                "无法监听剪贴板变化。");
+        }
     }
 
     public bool ProcessWindowMessage(int message)

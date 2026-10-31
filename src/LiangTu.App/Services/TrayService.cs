@@ -31,6 +31,7 @@ public sealed class TrayService : IDisposable
         menu.Items.Add("导入图片", null, (_, _) => ImportRequested?.Invoke(this, EventArgs.Empty));
         menu.Items.Add("打开图片目录", null, (_, _) => OpenFolderRequested?.Invoke(this, EventArgs.Empty));
         menu.Items.Add("打开图片库", null, (_, _) => LibraryRequested?.Invoke(this, EventArgs.Empty));
+        menu.Items.Add("回收站", null, (_, _) => TrashRequested?.Invoke(this, EventArgs.Empty));
         menu.Items.Add(_startupItem);
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("退出晾图", null, (_, _) => ExitRequested?.Invoke(this, EventArgs.Empty));
@@ -58,6 +59,8 @@ public sealed class TrayService : IDisposable
     public event EventHandler? OpenFolderRequested;
 
     public event EventHandler? LibraryRequested;
+
+    public event EventHandler? TrashRequested;
 
     public event EventHandler? StartupToggleRequested;
 

@@ -1,4 +1,3 @@
-using System.Windows.Input;
 using LiangTu.App.Services;
 
 namespace LiangTu.App.Infrastructure;
@@ -41,7 +40,12 @@ public sealed class HotkeyService : IDisposable
 
         foreach (var (action, gesture) in gestures)
         {
-            var parsed = ParseGesture(gesture);
+            if (!HotkeyGesture.TryParse(gesture, out var parsed) || parsed is null)
+            {
+                failed.Add(action);
+                continue;
+            }
+
             var id = (int)action;
             if (NativeMethods.RegisterHotKey(
                     _window,
@@ -87,13 +91,12 @@ public sealed class HotkeyService : IDisposable
         var normalized = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var gesture in gestures)
         {
-            var parsed = TryParseGesture(gesture);
-            if (parsed is null)
+            if (!HotkeyGesture.TryParse(gesture, out var parsed) || parsed is null)
             {
                 return $"无法识别快捷键“{gesture}”。";
             }
 
-            if (!normalized.Add(parsed.Value.Normalized))
+            if (!normalized.Add(parsed.Normalized))
             {
                 return "快捷键不能重复。";
             }
@@ -106,57 +109,6 @@ public sealed class HotkeyService : IDisposable
     {
         UnregisterAll();
         _window = 0;
-    }
-
-    private static (uint Modifiers, uint VirtualKey) ParseGesture(string gesture)
-    {
-        var parsed = TryParseGesture(gesture);
-        if (parsed is null)
-        {
-            throw new FormatException($"无法识别快捷键“{gesture}”。");
-        }
-
-        return (parsed.Value.Modifiers, parsed.Value.VirtualKey);
-    }
-
-    private static (uint Modifiers, uint VirtualKey, string Normalized)? TryParseGesture(string gesture)
-    {
-        var parts = gesture.Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        if (parts.Length == 0)
-        {
-            return null;
-        }
-
-        uint modifiers = 0;
-        for (var index = 0; index < parts.Length - 1; index++)
-        {
-            modifiers |= parts[index].ToUpperInvariant() switch
-            {
-                "ALT" => NativeMethods.ModAlt,
-                "CTRL" or "CONTROL" => NativeMethods.ModControl,
-                "SHIFT" => NativeMethods.ModShift,
-                "WIN" => NativeMethods.ModWin,
-                _ => uint.MaxValue,
-            };
-            if (modifiers == uint.MaxValue)
-            {
-                return null;
-            }
-        }
-
-        if (!Enum.TryParse<Key>(parts[^1], ignoreCase: true, out var key)
-            || key is Key.None or Key.LeftAlt or Key.RightAlt or Key.LeftCtrl or Key.RightCtrl)
-        {
-            return null;
-        }
-
-        var virtualKey = (uint)KeyInterop.VirtualKeyFromKey(key);
-        if (virtualKey == 0)
-        {
-            return null;
-        }
-
-        return (modifiers, virtualKey, $"{modifiers}:{virtualKey}");
     }
 
     private void UnregisterAll()

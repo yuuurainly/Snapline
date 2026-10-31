@@ -66,7 +66,7 @@ public sealed class ImageLibraryServiceTests
     }
 
     [TestMethod]
-    public async Task DeletingAssets_RemovesFilesAndDatabaseRecords()
+    public async Task DeletingAssets_MovesToTrashAndCanRestoreResource()
     {
         await WithLibraryAsync(async (library, imageDirectory) =>
         {
@@ -80,7 +80,218 @@ public sealed class ImageLibraryServiceTests
             Assert.IsEmpty(await library.GetAssetsAsync());
             Assert.IsEmpty(await library.GetRopeItemsAsync());
             Assert.IsFalse(File.Exists(asset.FilePath));
+            var trash = await library.GetTrashItemsAsync();
+            Assert.HasCount(1, trash);
+            Assert.IsTrue(File.Exists(trash[0].TrashPath));
+
+            var restoredCount = await library.RestoreAssetsAsync([asset.Id]);
+            Assert.AreEqual(1, restoredCount);
+            var restored = await library.GetAssetAsync(asset.Id);
+            Assert.IsNotNull(restored);
+            Assert.IsTrue(File.Exists(restored.FilePath));
+            Assert.HasCount(1, await library.GetRopeItemsAsync());
+            Assert.IsEmpty(await library.GetTrashItemsAsync());
         });
+    }
+
+    [TestMethod]
+    public async Task PermanentlyDeletingTrashedAsset_RemovesMetadataAndFile()
+    {
+        await WithLibraryAsync(async (library, _) =>
+        {
+            var asset = await library.ImportBitmapAsync(
+                CreateBitmap(70, 50, Colors.CadetBlue),
+                ImageSourceType.Clipboard);
+            await library.DeleteAssetsAsync([asset]);
+            var trash = await library.GetTrashItemsAsync();
+
+            var count = await library.PermanentlyDeleteAssetsAsync([asset.Id]);
+
+            Assert.AreEqual(1, count);
+            Assert.IsFalse(File.Exists(trash.Single().TrashPath));
+            Assert.IsEmpty(await library.GetAssetsAsync());
+            Assert.IsEmpty(await library.GetTrashItemsAsync());
+        });
+    }
+
+    [TestMethod]
+    public async Task ExpiredTrash_IsPermanentlyPurged()
+    {
+        await WithLibraryAsync(async (library, imageDirectory) =>
+        {
+            var asset = await library.ImportBitmapAsync(
+                CreateBitmap(67, 47, Colors.MediumSeaGreen),
+                ImageSourceType.Clipboard);
+            await library.DeleteAssetsAsync([asset]);
+            var root = Path.GetDirectoryName(imageDirectory)!;
+            var databasePath = Path.Combine(root, "liangtu.db");
+            using (var connection = new SqliteConnection($"Data Source={databasePath}"))
+            {
+                connection.Open();
+                using var command = connection.CreateCommand();
+                command.CommandText = "UPDATE trash_items SET expires_at = 0;";
+                command.ExecuteNonQuery();
+            }
+
+            var purged = await library.PurgeExpiredTrashAsync();
+
+            Assert.AreEqual(1, purged);
+            Assert.IsEmpty(await library.GetTrashItemsAsync());
+            Assert.IsEmpty(await library.GetAssetsAsync());
+        });
+    }
+
+    [TestMethod]
+    public async Task ReimportingTrashedContent_RestoresSameAsset()
+    {
+        await WithLibraryAsync(async (library, imageDirectory) =>
+        {
+            var image = CreateBitmap(66, 44, Colors.Olive);
+            var asset = await library.ImportBitmapAsync(image, ImageSourceType.Clipboard);
+            await library.DeleteAssetsAsync([asset]);
+
+            var restored = await library.ImportBitmapAsync(image, ImageSourceType.Clipboard);
+
+            Assert.AreEqual(asset.Id, restored.Id);
+            Assert.AreEqual(asset.FilePath, restored.FilePath);
+            Assert.IsTrue(File.Exists(restored.FilePath));
+            Assert.HasCount(1, Directory.GetFiles(imageDirectory, "*.png"));
+            Assert.HasCount(1, await library.GetRopeItemsAsync());
+        });
+    }
+
+    [TestMethod]
+    public async Task BatchTrashFailure_DoesNotLeavePartialTrashCopies()
+    {
+        await WithLibraryAsync(async (library, _) =>
+        {
+            var first = await library.ImportBitmapAsync(
+                CreateBitmap(50, 40, Colors.Sienna),
+                ImageSourceType.Clipboard);
+            var second = await library.ImportBitmapAsync(
+                CreateBitmap(51, 41, Colors.Silver),
+                ImageSourceType.Clipboard);
+            File.Delete(second.FilePath);
+
+            var failed = false;
+            try
+            {
+                await library.DeleteAssetsAsync([first, second]);
+            }
+            catch (FileNotFoundException)
+            {
+                failed = true;
+            }
+
+            Assert.IsTrue(failed);
+            Assert.HasCount(2, await library.GetAssetsAsync());
+            Assert.IsEmpty(await library.GetTrashItemsAsync());
+            Assert.IsTrue(File.Exists(first.FilePath));
+        });
+    }
+
+    [TestMethod]
+    public async Task BatchRestoreFailure_KeepsAllResourcesInTrash()
+    {
+        await WithLibraryAsync(async (library, _) =>
+        {
+            var first = await library.ImportBitmapAsync(
+                CreateBitmap(52, 42, Colors.IndianRed),
+                ImageSourceType.Clipboard);
+            var second = await library.ImportBitmapAsync(
+                CreateBitmap(53, 43, Colors.MediumPurple),
+                ImageSourceType.Clipboard);
+            await library.DeleteAssetsAsync([first, second]);
+            var trash = await library.GetTrashItemsAsync();
+            File.Delete(trash.Single(item => item.ImageId == second.Id).TrashPath);
+
+            var failed = false;
+            try
+            {
+                await library.RestoreAssetsAsync([first.Id, second.Id]);
+            }
+            catch (FileNotFoundException)
+            {
+                failed = true;
+            }
+
+            Assert.IsTrue(failed);
+            Assert.IsFalse(File.Exists(first.FilePath));
+            Assert.IsEmpty(await library.GetAssetsAsync());
+            Assert.HasCount(2, await library.GetTrashItemsAsync());
+        });
+    }
+
+    [TestMethod]
+    public async Task InvalidEdit_DoesNotChangeOriginalAsset()
+    {
+        await WithLibraryAsync(async (library, imageDirectory) =>
+        {
+            var image = CreateBitmap(48, 32, Colors.SeaGreen);
+            var asset = await library.ImportBitmapAsync(image, ImageSourceType.Screenshot);
+            var originalBytes = File.ReadAllBytes(asset.FilePath);
+
+            var failed = false;
+            try
+            {
+                await library.SaveEditedImageAsync(asset, [1, 2, 3, 4]);
+            }
+            catch (Exception ex) when (ex is IOException or NotSupportedException)
+            {
+                failed = true;
+            }
+
+            Assert.IsTrue(failed);
+            CollectionAssert.AreEqual(originalBytes, File.ReadAllBytes(asset.FilePath));
+            var current = await library.GetAssetAsync(asset.Id);
+            Assert.IsNotNull(current);
+            Assert.AreEqual(asset.ContentHash, current.ContentHash);
+            Assert.IsFalse(File.Exists(Path.Combine(Path.GetDirectoryName(imageDirectory)!, "pending-edit.json")));
+        });
+    }
+
+    [TestMethod]
+    public async Task LockedOriginal_OnEditFailure_PreservesFileAndRecoveryState()
+    {
+        await WithLibraryAsync(async (library, imageDirectory) =>
+        {
+            var asset = await library.ImportBitmapAsync(
+                CreateBitmap(72, 52, Colors.SlateBlue),
+                ImageSourceType.Screenshot);
+            var editedBytes = ImageCodec.EncodePng(CreateBitmap(72, 52, Colors.Gold));
+            var originalBytes = File.ReadAllBytes(asset.FilePath);
+            var failed = false;
+
+            using (new FileStream(
+                       asset.FilePath,
+                       FileMode.Open,
+                       FileAccess.ReadWrite,
+                       FileShare.None))
+            {
+                try
+                {
+                    await library.SaveEditedImageAsync(asset, editedBytes);
+                }
+                catch (IOException)
+                {
+                    failed = true;
+                }
+            }
+
+            Assert.IsTrue(failed);
+            CollectionAssert.AreEqual(originalBytes, File.ReadAllBytes(asset.FilePath));
+            Assert.IsFalse(File.Exists(Path.Combine(Path.GetDirectoryName(imageDirectory)!, "pending-edit.json")));
+        });
+    }
+
+    [TestMethod]
+    public void ContentHash_IsStableAcrossRowChunkBoundaries()
+    {
+        var image = CreateBitmap(41, 301, Colors.Teal);
+        var first = ImageCodec.ComputeContentHash(image);
+        var second = ImageCodec.ComputeContentHash(image);
+
+        Assert.AreEqual(first, second);
     }
 
     private static async Task WithLibraryAsync(

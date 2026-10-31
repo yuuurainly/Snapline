@@ -19,6 +19,7 @@ public partial class RopeWindow : Window
     private readonly ImageLibraryService _library;
     private readonly SettingsService _settings;
     private readonly ClipboardService _clipboard;
+    private readonly ClipboardCaptureCoordinator _clipboardCapture;
     private readonly HotkeyService _hotkeys;
     private readonly ClipboardMonitor _clipboardMonitor;
     private readonly DispatcherTimer _hideTimer;
@@ -52,12 +53,14 @@ public partial class RopeWindow : Window
         ImageLibraryService library,
         SettingsService settings,
         ClipboardService clipboard,
+        ClipboardCaptureCoordinator clipboardCapture,
         HotkeyService hotkeys,
         ClipboardMonitor clipboardMonitor)
     {
         _library = library;
         _settings = settings;
         _clipboard = clipboard;
+        _clipboardCapture = clipboardCapture;
         _hotkeys = hotkeys;
         _clipboardMonitor = clipboardMonitor;
         _visibility = CreateVisibilityState();
@@ -282,7 +285,14 @@ public partial class RopeWindow : Window
             ToastRequested?.Invoke(this, "部分快捷键未能注册，可能已被其他程序占用。");
         }
 
-        _clipboardMonitor.Attach(handle);
+        try
+        {
+            _clipboardMonitor.Attach(handle);
+        }
+        catch (Exception ex)
+        {
+            ToastRequested?.Invoke(this, $"无法监听剪贴板：{ex.Message}");
+        }
     }
 
     private void RopeWindow_Closed(object? sender, EventArgs e)
@@ -343,19 +353,12 @@ public partial class RopeWindow : Window
 
     private async void ClipboardMonitor_ClipboardChanged(object? sender, EventArgs e)
     {
-        if (!_settings.Current.AutoCollect || _clipboard.IsSelfCopy())
-        {
-            return;
-        }
-
         try
         {
-            if (!_clipboard.TryReadImage(out var image) || image is null)
-            {
-                return;
-            }
-
-            await _library.ImportBitmapAsync(image, ImageSourceType.Clipboard);
+            await _clipboardCapture.CaptureLatestAsync();
+        }
+        catch (OperationCanceledException)
+        {
         }
         catch (Exception ex)
         {

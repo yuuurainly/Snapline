@@ -30,6 +30,8 @@ public partial class LibraryWindow : Window
 
     public event EventHandler<ImageAsset>? PinRequested;
 
+    public event EventHandler? TrashRequested;
+
     public event EventHandler<string>? ToastRequested;
 
     private async Task RefreshAsync()
@@ -100,7 +102,7 @@ public partial class LibraryWindow : Window
 
         var confirmation = System.Windows.MessageBox.Show(
             this,
-            $"删除选中的 {selected.Count} 张图片？此操作不可恢复。",
+            $"将选中的 {selected.Count} 张图片移到晾图回收站？",
             "删除图片",
             MessageBoxButton.YesNo,
             MessageBoxImage.Warning);
@@ -162,6 +164,11 @@ public partial class LibraryWindow : Window
         {
             PinRequested?.Invoke(this, item.Asset);
         }
+    }
+
+    private void OpenTrash_Click(object sender, RoutedEventArgs e)
+    {
+        TrashRequested?.Invoke(this, EventArgs.Empty);
     }
 
     private async void Promote_Click(object sender, RoutedEventArgs e)

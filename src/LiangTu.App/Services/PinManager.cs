@@ -19,6 +19,7 @@ public sealed class PinManager
         _repository = repository;
         _library = library;
         _library.AssetUpdated += Library_AssetUpdated;
+        _library.AssetTrashed += Library_AssetDeleted;
         _library.AssetDeleted += Library_AssetDeleted;
     }
 
@@ -40,6 +41,7 @@ public sealed class PinManager
             var asset = await _library.GetAssetAsync(state.ImageId.Value);
             if (asset is null)
             {
+                _repository.DeletePin(state.Id);
                 continue;
             }
 
@@ -130,6 +132,7 @@ public sealed class PinManager
         }
 
         _library.AssetUpdated -= Library_AssetUpdated;
+        _library.AssetTrashed -= Library_AssetDeleted;
         _library.AssetDeleted -= Library_AssetDeleted;
     }
 

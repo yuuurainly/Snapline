@@ -14,6 +14,8 @@ public sealed class AppPaths
         CacheDirectory = Path.Combine(RootDirectory, "cache");
         ThumbnailDirectory = Path.Combine(CacheDirectory, "thumbnails");
         TemporaryDirectory = Path.Combine(CacheDirectory, "temporary");
+        BackupDirectory = Path.Combine(RootDirectory, "backups");
+        TrashDirectory = Path.Combine(RootDirectory, "trash");
         DatabasePath = Path.Combine(RootDirectory, "liangtu.db");
         SettingsPath = Path.Combine(RootDirectory, "settings.json");
         RecoveryPath = Path.Combine(RootDirectory, "pending-edit.json");
@@ -27,6 +29,10 @@ public sealed class AppPaths
 
     public string TemporaryDirectory { get; }
 
+    public string BackupDirectory { get; }
+
+    public string TrashDirectory { get; }
+
     public string DatabasePath { get; }
 
     public string SettingsPath { get; }
@@ -39,5 +45,7 @@ public sealed class AppPaths
         Directory.CreateDirectory(CacheDirectory);
         Directory.CreateDirectory(ThumbnailDirectory);
         Directory.CreateDirectory(TemporaryDirectory);
+        Directory.CreateDirectory(BackupDirectory);
+        Directory.CreateDirectory(TrashDirectory);
     }
 }

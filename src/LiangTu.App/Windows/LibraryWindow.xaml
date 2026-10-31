@@ -44,6 +44,11 @@
                            Margin="0,0,12,0"
                            VerticalAlignment="Center"
                            Style="{StaticResource CaptionStyle}" />
+                <Button Width="78"
+                        Margin="0,0,8,0"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        Click="OpenTrash_Click"
+                        Content="回收站" />
                 <Button x:Name="DeleteSelectedButton"
                         Width="96"
                         Foreground="{StaticResource DangerBrush}"

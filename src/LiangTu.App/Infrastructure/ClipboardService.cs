@@ -7,9 +7,21 @@ public sealed class ClipboardService
 {
     private const string SelfCopyFormat = "LiangTu.SelfCopy";
 
+    public uint CurrentSequence => NativeMethods.GetClipboardSequenceNumber();
+
     public bool TryReadImage(out BitmapSource? image)
     {
+        return TryReadImage(CurrentSequence, out image);
+    }
+
+    public bool TryReadImage(uint expectedSequence, out BitmapSource? image)
+    {
         image = null;
+        if (expectedSequence == 0 || CurrentSequence != expectedSequence)
+        {
+            return false;
+        }
+
         if (!System.Windows.Clipboard.ContainsImage())
         {
             return false;
@@ -22,6 +34,11 @@ public sealed class ClipboardService
         }
 
         clipboardImage.Freeze();
+        if (CurrentSequence != expectedSequence)
+        {
+            return false;
+        }
+
         image = clipboardImage;
         return true;
     }
