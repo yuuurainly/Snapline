@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using LiangTu.App.Infrastructure;
@@ -23,6 +23,14 @@ public partial class LibraryWindow : Window
         _library = library;
         _clipboard = clipboard;
         InitializeComponent();
+        KeyDown += (_, args) =>
+        {
+            if (args.Key == Key.Escape)
+            {
+                Close();
+            }
+        };
+
         Loaded += async (_, _) => await RefreshAsync();
         _library.AssetUpdated += Library_AssetUpdated;
         _library.RopeChanged += Library_RopeChanged;

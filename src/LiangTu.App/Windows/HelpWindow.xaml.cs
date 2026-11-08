@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using LiangTu.Core;
@@ -10,6 +10,14 @@ public partial class HelpWindow : Window
     public HelpWindow(string dataDirectory, string regionHotkey, string windowHotkey, string pinHotkey)
     {
         InitializeComponent();
+        KeyDown += (_, args) =>
+        {
+            if (args.Key == System.Windows.Input.Key.Escape)
+            {
+                Close();
+            }
+        };
+
         DataDirectory = dataDirectory;
         DataContext = this;
         RegionHotkey = regionHotkey;

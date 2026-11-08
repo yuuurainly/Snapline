@@ -231,7 +231,7 @@ public partial class App : Application
         try
         {
             var image = await _library.LoadFullImageAsync(asset);
-            var preview = new PreviewWindow(asset, image) { Owner = _rope };
+            var preview = new PreviewWindow(asset, image) { Owner = _rope, Topmost = true };
             preview.ShowDialog();
         }
         catch (Exception ex)
@@ -253,6 +253,7 @@ public partial class App : Application
             var editor = new EditorWindow(_library, asset, image)
             {
                 Owner = owner ?? _rope,
+                Topmost = true,
             };
             editor.ShowDialog();
         }
@@ -417,7 +418,7 @@ public partial class App : Application
         _rope.PauseAutoHide();
         try
         {
-            var settingsWindow = new SettingsWindow(_settings) { Owner = _rope };
+            var settingsWindow = new SettingsWindow(_settings) { Owner = _rope, Topmost = true };
             settingsWindow.ShowDialog();
         }
         finally
@@ -431,7 +432,7 @@ public partial class App : Application
         _rope.PauseAutoHide();
         try
         {
-            var libraryWindow = new LibraryWindow(_library, _clipboard) { Owner = _rope };
+            var libraryWindow = new LibraryWindow(_library, _clipboard) { Owner = _rope, Topmost = true };
             libraryWindow.ToastRequested += (_, message) => _toast.Show(message);
             libraryWindow.PreviewRequested += async (_, asset) => await OpenPreviewAsync(asset);
             libraryWindow.EditRequested += async (_, asset) => await OpenEditorAsync(asset, libraryWindow);
@@ -453,6 +454,7 @@ public partial class App : Application
             var trashWindow = new TrashWindow(_library)
             {
                 Owner = owner ?? _rope,
+                Topmost = true,
             };
             trashWindow.ShowDialog();
         }
@@ -492,6 +494,7 @@ public partial class App : Application
                 _settings.Current.PinHotkey)
             {
                 Owner = _rope,
+                Topmost = true,
             };
             help.ShowDialog();
         }

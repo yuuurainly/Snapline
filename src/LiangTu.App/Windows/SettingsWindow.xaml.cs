@@ -12,6 +12,14 @@ public partial class SettingsWindow : Window
     {
         _settings = settings;
         InitializeComponent();
+        KeyDown += (_, args) =>
+        {
+            if (args.Key == System.Windows.Input.Key.Escape)
+            {
+                Close();
+            }
+        };
+
         var current = settings.Current;
         VersionText.Text = $"v{ProductInfo.Version}";
         DirectoryBox.Text = current.ScreenshotsDirectory;
