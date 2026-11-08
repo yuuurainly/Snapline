@@ -5,7 +5,8 @@ namespace LiangTu.App.ViewModels;
 
 public sealed record RopeImageViewModel(
     RopeItem Item,
-    BitmapSource Thumbnail)
+    BitmapSource Thumbnail,
+    bool ThumbnailUnavailable = false)
 {
     public Guid Id => Item.Image.Id;
 

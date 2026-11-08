@@ -280,6 +280,8 @@
                  PreviewMouseLeftButtonDown="RopeList_PreviewMouseLeftButtonDown"
                  PreviewMouseLeftButtonUp="RopeList_PreviewMouseLeftButtonUp"
                  PreviewMouseMove="RopeList_PreviewMouseMove"
+                 PreviewMouseWheel="RopeList_PreviewMouseWheel"
+                 MouseDoubleClick="RopeList_MouseDoubleClick"
                  KeyDown="RopeList_KeyDown">
             <ListBox.ItemsPanel>
                 <ItemsPanelTemplate>
@@ -335,8 +337,10 @@
             </ListBox.ItemContainerStyle>
             <ListBox.ItemTemplate>
                 <DataTemplate>
-                    <Grid Width="{Binding FrameWidth}"
+                    <Grid x:Name="RopeCardRoot"
+                          Width="{Binding FrameWidth}"
                           Height="{Binding FrameHeight}"
+                          RenderTransformOrigin="0.5,0.5"
                           MouseEnter="RopeCard_MouseEnter"
                           MouseLeave="RopeCard_MouseLeave">
                         <Grid Width="{Binding DisplayWidth}"

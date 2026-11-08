@@ -1,5 +1,14 @@
 namespace LiangTu.Core;
 
+public enum RopeVisibilityState
+{
+    Hidden,
+    Revealing,
+    Visible,
+    Hiding,
+    Interacting,
+}
+
 public sealed class RopeAutoHideStateMachine
 {
     private int _interactionDepth;
@@ -13,26 +22,71 @@ public sealed class RopeAutoHideStateMachine
         {
             throw new ArgumentOutOfRangeException(nameof(autoHideDelay));
         }
-
     }
 
     public bool AutoHideEnabled { get; private set; }
 
     public TimeSpan AutoHideDelay { get; }
 
-    public bool IsVisible { get; private set; }
+    public RopeVisibilityState State { get; private set; } = RopeVisibilityState.Hidden;
+
+    public bool IsVisible => State is
+        RopeVisibilityState.Revealing
+        or RopeVisibilityState.Visible
+        or RopeVisibilityState.Interacting;
 
     public bool IsInteractionActive => _interactionDepth > 0;
 
     public void Show(DateTimeOffset now)
     {
-        IsVisible = true;
-        _deadline = AutoHideEnabled && _interactionDepth == 0 ? now + AutoHideDelay : null;
+        if (State is RopeVisibilityState.Revealing
+            or RopeVisibilityState.Visible
+            or RopeVisibilityState.Interacting)
+        {
+            return;
+        }
+
+        State = RopeVisibilityState.Revealing;
+        _deadline = null;
+    }
+
+    public void CompleteShow(DateTimeOffset now)
+    {
+        if (State != RopeVisibilityState.Revealing)
+        {
+            return;
+        }
+
+        State = _interactionDepth > 0
+            ? RopeVisibilityState.Interacting
+            : RopeVisibilityState.Visible;
+        _deadline = State == RopeVisibilityState.Visible && AutoHideEnabled
+            ? now + AutoHideDelay
+            : null;
     }
 
     public void HideImmediately()
     {
-        IsVisible = false;
+        State = RopeVisibilityState.Hidden;
+        _interactionDepth = 0;
+        _deadline = null;
+    }
+
+    public bool BeginHide()
+    {
+        if (!IsVisible || _interactionDepth > 0)
+        {
+            return false;
+        }
+
+        State = RopeVisibilityState.Hiding;
+        _deadline = null;
+        return true;
+    }
+
+    public void CompleteHide()
+    {
+        State = RopeVisibilityState.Hidden;
         _deadline = null;
     }
 
@@ -40,6 +94,10 @@ public sealed class RopeAutoHideStateMachine
     {
         _deadline = null;
         _interactionDepth++;
+        if (IsVisible)
+        {
+            State = RopeVisibilityState.Interacting;
+        }
     }
 
     public void EndInteraction(DateTimeOffset now)
@@ -50,21 +108,25 @@ public sealed class RopeAutoHideStateMachine
         }
 
         _interactionDepth--;
-        if (_interactionDepth == 0 && IsVisible && AutoHideEnabled)
+        if (_interactionDepth == 0 && State == RopeVisibilityState.Interacting)
         {
-            _deadline = now + AutoHideDelay;
+            State = RopeVisibilityState.Visible;
+            _deadline = AutoHideEnabled ? now + AutoHideDelay : null;
         }
     }
 
     public bool Tick(DateTimeOffset now)
     {
-        if (!IsVisible || !AutoHideEnabled || _interactionDepth > 0 || _deadline is null || now < _deadline)
+        if (State != RopeVisibilityState.Visible
+            || !AutoHideEnabled
+            || _interactionDepth > 0
+            || _deadline is null
+            || now < _deadline)
         {
             return false;
         }
 
-        HideImmediately();
-        return true;
+        return BeginHide();
     }
 
     public void SetAutoHideEnabled(bool enabled, DateTimeOffset now)
@@ -76,7 +138,7 @@ public sealed class RopeAutoHideStateMachine
             return;
         }
 
-        if (IsVisible && _interactionDepth == 0)
+        if (State == RopeVisibilityState.Visible && _interactionDepth == 0)
         {
             _deadline = now + AutoHideDelay;
         }

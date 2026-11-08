@@ -104,6 +104,16 @@ public partial class App : Application
                 _clipboardCapture,
                 _hotkeys,
                 _clipboardMonitor);
+            if (e.Args.Contains("--ui-test", StringComparer.OrdinalIgnoreCase))
+            {
+                _rope.WindowStyle = WindowStyle.SingleBorderWindow;
+                _rope.AllowsTransparency = false;
+                _rope.Background = System.Windows.Media.Brushes.White;
+                _rope.ResizeMode = ResizeMode.CanResizeWithGrip;
+                _rope.ShowInTaskbar = true;
+                _rope.ShowActivated = true;
+                _rope.Topmost = false;
+            }
             MainWindow = _rope;
             WireRopeEvents();
             _rope.Show();
@@ -165,6 +175,7 @@ public partial class App : Application
     private void WireRopeEvents()
     {
         _rope.EditRequested += async (_, asset) => await OpenEditorAsync(asset);
+        _rope.PreviewRequested += async (_, asset) => await OpenPreviewAsync(asset);
         _rope.DetachRequested += async (_, request) => await DetachImageAsync(request);
         _rope.ToastRequested += (_, message) => _toast.Show(message);
         _rope.RegionScreenshotRequested += async (_, _) => await CaptureRegionAsync();
@@ -450,6 +461,7 @@ public partial class App : Application
     {
         Action? open = arguments.FirstOrDefault()?.ToLowerInvariant() switch
         {
+            "--ui-test" => () => _rope.ShowRope(),
             "--open-library" => OpenLibraryWindow,
             "--open-trash" => () => OpenTrashWindow(),
             "--open-settings" => OpenSettingsWindow,
@@ -457,6 +469,7 @@ public partial class App : Application
         };
         if (open is not null)
         {
+            _rope.ShowRope();
             Dispatcher.BeginInvoke(open, DispatcherPriority.ApplicationIdle);
         }
     }
