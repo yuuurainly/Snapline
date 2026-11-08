@@ -157,7 +157,8 @@ Visible/Revealing -> Interacting -> Visible
 
 ## 9. 生命周期
 
-- 主窗口关闭时停止显隐、长按、单击等待、提示和滚轮惯性计时器。
+- 主窗口关闭时停止显隐、长按、单击等待、提示和滚动交互计时器。
+- 滚轮滚动按 1200 ms 交互窗口暂停自动隐藏，连续滚动不断顺延；结束后重新开始完整等待。
 - 窗口失焦取消待执行手势和拖动视觉。
 - 动画完成时验证版本号，旧完成回调不覆盖新状态。
 - 隐藏完成后窗口退出命中测试，透明区域不拦截鼠标。
@@ -165,7 +166,7 @@ Visible/Revealing -> Interacting -> Visible
 
 ## 10. 验证
 
-自动化（`dotnet test`，36 项通过）：
+自动化（`dotnet test`，38 项通过）：
 
 - 显隐状态迁移。
 - 交互期间禁止隐藏。
@@ -173,6 +174,7 @@ Visible/Revealing -> Interacting -> Visible
 - 嵌套交互。
 - 自动隐藏关闭。
 - 整排布局策略（居中、溢出加宽、空列表、默认间距）。
+- 图片库一致性：缺失文件计数、孤儿挂载清理。
 
 真实桌面（2026-11-08，2560×1440 @100%，`artifacts/phase4-verify*` 截图证据）：
 
@@ -186,6 +188,9 @@ Visible/Revealing -> Interacting -> Visible
 - 自动隐藏（设置 10 s）10 s 后开始收起，300 ms 内离开屏幕；隐藏后 `WindowFromPoint(1280,120)` 命中浏览器窗口，不残留不可见拦截。
 - 隐藏动画中途点击顶部热区，窗口从当前坐标反向回到完整显现，无跳变。
 - 减少动态由 `RopeAnimationEnabled` + `SystemParameters.ClientAreaAnimation` 共同决定（代码路径，未单独实机断点验证）。
+- 滚动期间暂停自动隐藏：光标在卡片上滚动并移开后，超过原定截止时间仍保持显示，空闲 12 s 后正常收起（`artifacts/phase5-p0/A1-visible-after-scroll.png`、`A2-hidden-after-idle.png`）。
+- 启动一致性检查：删除一张已挂载图片文件后重启，右下角提示「图片库检查：1 张图片文件缺失，卡片将显示占位图」，卡片显示占位图（`B1-integrity-toast.png`）。
+- 多显示器跟随为代码路径：截图时按鼠标所在显示器调用 `MoveToMonitor`，单屏环境无法实测断开回退。
 
 ## 11. 已知限制与后续
 

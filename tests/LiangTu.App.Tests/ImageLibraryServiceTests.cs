@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using LiangTu.App.Data;
@@ -315,6 +315,55 @@ public sealed class ImageLibraryServiceTests
         var second = ImageCodec.ComputeContentHash(image);
 
         Assert.AreEqual(first, second);
+    }
+
+    [TestMethod]
+    public async Task IntegrityCheck_FlagsMissingFiles_AndDropsOrphanedRopeRows()
+    {
+        await WithLibraryAsync(async (library, imageDirectory) =>
+        {
+            var missing = await library.ImportBitmapAsync(
+                CreateBitmap(52, 42, Colors.Goldenrod),
+                ImageSourceType.Clipboard);
+            await library.ImportBitmapAsync(
+                CreateBitmap(53, 43, Colors.CadetBlue),
+                ImageSourceType.Clipboard);
+            File.Delete(missing.FilePath);
+
+            var databasePath = Path.Combine(Path.GetDirectoryName(imageDirectory)!, "liangtu.db");
+            await using (var connection = new SqliteConnection($"Data Source={databasePath};Foreign Keys=False"))
+            {
+                await connection.OpenAsync();
+                await using var command = connection.CreateCommand();
+                command.CommandText =
+                    "INSERT INTO rope_items (id, image_id, sort_position, added_at) VALUES ($id, $imageId, 99, 0);";
+                command.Parameters.AddWithValue("$id", Guid.NewGuid().ToString("D"));
+                command.Parameters.AddWithValue("$imageId", Guid.NewGuid().ToString("D"));
+                await command.ExecuteNonQueryAsync();
+            }
+
+            var report = await library.VerifyIntegrityAsync();
+
+            Assert.IsTrue(report.HasIssues);
+            Assert.AreEqual(1, report.MissingFileCount);
+            Assert.AreEqual(1, report.OrphanedRopeItemsRemoved);
+            Assert.HasCount(2, await library.GetRopeItemsAsync());
+        });
+    }
+
+    [TestMethod]
+    public async Task IntegrityCheck_IsCleanAfterNormalImport()
+    {
+        await WithLibraryAsync(async (library, _) =>
+        {
+            await library.ImportBitmapAsync(
+                CreateBitmap(44, 33, Colors.SeaGreen),
+                ImageSourceType.Screenshot);
+
+            var report = await library.VerifyIntegrityAsync();
+
+            Assert.IsFalse(report.HasIssues);
+        });
     }
 
     private static async Task WithLibraryAsync(

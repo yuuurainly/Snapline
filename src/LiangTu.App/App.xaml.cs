@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Windows;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -117,6 +117,7 @@ public partial class App : Application
             MainWindow = _rope;
             WireRopeEvents();
             _rope.Show();
+            _ = VerifyLibraryIntegrityAsync();
 
             await _pinManager.RestoreAsync();
 
@@ -277,6 +278,7 @@ public partial class App : Application
             await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
             await Task.Delay(100);
             var monitor = ScreenGeometry.GetMonitorFromCursor();
+            _rope.MoveToMonitor(monitor);
             var background = ScreenCaptureService.Capture(monitor.Bounds);
             var captured = await ShowRegionCaptureAsync(monitor, background);
             if (captured is not null)
@@ -311,6 +313,7 @@ public partial class App : Application
             await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
             await Task.Delay(100);
             var monitor = ScreenGeometry.GetMonitorFromCursor();
+            _rope.MoveToMonitor(monitor);
             var background = ScreenCaptureService.Capture(monitor.Bounds);
             var captureWindow = new WindowCaptureWindow(monitor, background);
             captureWindow.ShowDialog();
@@ -527,6 +530,35 @@ public partial class App : Application
         LogException(e.Exception);
         _toast?.Show($"发生错误：{e.Exception.Message}");
         e.Handled = true;
+    }
+
+    private async Task VerifyLibraryIntegrityAsync()
+    {
+        try
+        {
+            var report = await _library.VerifyIntegrityAsync();
+            if (!report.HasIssues)
+            {
+                return;
+            }
+
+            var parts = new List<string>();
+            if (report.MissingFileCount > 0)
+            {
+                parts.Add($"{report.MissingFileCount} 张图片文件缺失，卡片将显示占位图");
+            }
+
+            if (report.OrphanedRopeItemsRemoved > 0)
+            {
+                parts.Add($"已清理 {report.OrphanedRopeItemsRemoved} 条无效挂载记录");
+            }
+
+            _toast.Show($"图片库检查：{string.Join("；", parts)}。");
+        }
+        catch (Exception ex)
+        {
+            LogException(ex);
+        }
     }
 
     private void LogException(Exception exception)

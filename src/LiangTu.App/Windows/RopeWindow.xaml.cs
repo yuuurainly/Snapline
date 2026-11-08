@@ -29,6 +29,7 @@ public partial class RopeWindow : Window
     private readonly DispatcherTimer _holdHintTimer;
     private readonly DispatcherTimer _longPressTimer;
     private readonly DispatcherTimer _singleClickTimer;
+    private readonly DispatcherTimer _scrollInteractionTimer;
     private readonly HashSet<Guid> _knownRopeImageIds = [];
     private readonly HashSet<Guid> _pendingHangImageIds = [];
     private readonly ObservableCollection<RopeImageViewModel> _visibleRopeItems = [];
@@ -52,6 +53,8 @@ public partial class RopeWindow : Window
     private double _scrollTarget;
     private bool _scrollToEndRequested;
     private RopeCardsPanel? _cardsPanel;
+    private MonitorGeometry? _monitor;
+    private bool _scrollInteractionActive;
     private Border? _activeHoldHint;
     private ListBoxItem? _dragContainer;
     private TranslateTransform? _detachTransform;
@@ -77,13 +80,13 @@ public partial class RopeWindow : Window
         InitializeComponent();
         RopeList.ItemsSource = _visibleRopeItems;
         Height = ContentHeight;
-        var monitor = ScreenGeometry.GetMonitorFromPoint(0, 0);
-        var monitorTop = monitor.Bounds.Top / monitor.Scale;
-        Left = monitor.Bounds.Left / monitor.Scale;
+        _monitor = ScreenGeometry.GetMonitorFromPoint(0, 0);
+        var monitorTop = _monitor.Bounds.Top / _monitor.Scale;
+        Left = _monitor.Bounds.Left / _monitor.Scale;
         Top = monitorTop - ContentHeight;
         _visibleTop = monitorTop;
         _hiddenTop = Top;
-        Width = monitor.Bounds.Width / monitor.Scale;
+        Width = _monitor.Bounds.Width / _monitor.Scale;
         IsHitTestVisible = false;
 
         _hideTimer = new DispatcherTimer(DispatcherPriority.Background)
@@ -110,6 +113,12 @@ public partial class RopeWindow : Window
                 Math.Max(180, System.Windows.Forms.SystemInformation.DoubleClickTime)),
         };
         _singleClickTimer.Tick += SingleClickTimer_Tick;
+
+        _scrollInteractionTimer = new DispatcherTimer(DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromMilliseconds(1200),
+        };
+        _scrollInteractionTimer.Tick += ScrollInteractionTimer_Tick;
 
         SourceInitialized += RopeWindow_SourceInitialized;
         Closed += RopeWindow_Closed;
@@ -155,6 +164,7 @@ public partial class RopeWindow : Window
 
     public void HideImmediately()
     {
+        EndScrollInteraction();
         _visibility.HideImmediately();
         _hideTimer.Stop();
         StopTopAnimation();
@@ -340,7 +350,7 @@ public partial class RopeWindow : Window
 
     private void RopeWindow_Loaded(object sender, RoutedEventArgs e)
     {
-        PositionOnPrimaryMonitor();
+        PositionOnActiveMonitor();
         EnsureHotZone();
         ShowRope();
     }
@@ -381,6 +391,7 @@ public partial class RopeWindow : Window
         _holdHintTimer.Stop();
         _longPressTimer.Stop();
         _singleClickTimer.Stop();
+        _scrollInteractionTimer.Stop();
         _hotkeys.Pressed -= Hotkeys_Pressed;
         _clipboardMonitor.ClipboardChanged -= ClipboardMonitor_ClipboardChanged;
         _library.RopeChanged -= Library_RopeChanged;
@@ -402,7 +413,7 @@ public partial class RopeWindow : Window
 
         if (message == NativeMethods.WmDisplayChange)
         {
-            _ = Dispatcher.InvokeAsync(PositionOnPrimaryMonitor);
+            _ = Dispatcher.InvokeAsync(PositionOnActiveMonitor);
         }
 
         return 0;
@@ -609,17 +620,37 @@ public partial class RopeWindow : Window
         }
     }
 
-    private void PositionOnPrimaryMonitor()
+    public void MoveToMonitor(MonitorGeometry monitor)
     {
-        var monitor = ScreenGeometry.GetMonitorFromPoint(0, 0);
-        _visibleTop = monitor.Bounds.Top / monitor.Scale;
-        _hiddenTop = _visibleTop - ContentHeight - 12;
-        Left = monitor.Bounds.Left / monitor.Scale;
-        Width = monitor.Bounds.Width / monitor.Scale;
-        _hotZone?.PositionOn(monitor);
+        var changed = _monitor is null
+                      || _monitor.Handle != monitor.Handle
+                      || Math.Abs(_monitor.Scale - monitor.Scale) > 0.01;
+        if (!changed)
+        {
+            return;
+        }
 
         StopTopAnimation();
+        ApplyMonitorGeometry(monitor);
         Top = _visibility.IsVisible ? _visibleTop : _hiddenTop;
+    }
+
+    private void PositionOnActiveMonitor()
+    {
+        ApplyMonitorGeometry(ScreenGeometry.GetMonitorFromCursor());
+        StopTopAnimation();
+        Top = _visibility.IsVisible ? _visibleTop : _hiddenTop;
+    }
+
+    private void ApplyMonitorGeometry(MonitorGeometry monitor)
+    {
+        _monitor = monitor;
+        var scale = monitor.Scale <= 0 ? 1 : monitor.Scale;
+        _visibleTop = monitor.Bounds.Top / scale;
+        _hiddenTop = _visibleTop - ContentHeight - 12;
+        Left = monitor.Bounds.Left / scale;
+        Width = monitor.Bounds.Width / scale;
+        _hotZone?.PositionOn(monitor);
     }
 
     private void EnsureHotZone()
@@ -631,7 +662,7 @@ public partial class RopeWindow : Window
 
         _hotZone = new HotZoneWindow();
         _hotZone.RevealRequested += HotZone_RevealRequested;
-        _hotZone.PositionOn(ScreenGeometry.GetMonitorFromPoint(0, 0));
+        _hotZone.PositionOn(_monitor ?? ScreenGeometry.GetMonitorFromPoint(0, 0));
         _hotZone.Show();
     }
 
@@ -1129,15 +1160,48 @@ public partial class RopeWindow : Window
             return;
         }
 
+        HoldAutoHideForScrolling();
+
         var maximumScroll = CardsPanel?.MaxScroll ?? ComputeRowMetrics().MaxScroll;
         if (maximumScroll <= 0)
         {
+            e.Handled = true;
             return;
         }
 
         _scrollTarget = Math.Clamp(_scrollTarget - e.Delta, 0, maximumScroll);
         AnimateScroll(_scrollTarget);
         e.Handled = true;
+    }
+
+    private void HoldAutoHideForScrolling()
+    {
+        if (!_scrollInteractionActive)
+        {
+            _scrollInteractionActive = true;
+            PauseAutoHide();
+        }
+
+        _scrollInteractionTimer.Stop();
+        _scrollInteractionTimer.Start();
+    }
+
+    private void ScrollInteractionTimer_Tick(object? sender, EventArgs e)
+    {
+        _scrollInteractionTimer.Stop();
+        EndScrollInteraction();
+    }
+
+    private void EndScrollInteraction()
+    {
+        if (!_scrollInteractionActive)
+        {
+            return;
+        }
+
+        _scrollInteractionActive = false;
+        _scrollInteractionTimer.Stop();
+        ResumeAutoHide();
     }
 
     private void RopeList_MouseDoubleClick(object sender, MouseButtonEventArgs e)

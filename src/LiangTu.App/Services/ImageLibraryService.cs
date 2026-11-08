@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Windows.Media.Imaging;
 using LiangTu.App.Data;
 using LiangTu.App.Infrastructure;
@@ -403,6 +403,24 @@ public sealed class ImageLibraryService
     {
         return Task.Run(RecoverPendingEdit);
     }
+    public async Task<LibraryIntegrityReport> VerifyIntegrityAsync()
+    {
+        var report = await Task.Run(() =>
+        {
+            var assets = _repository.GetAssets();
+            var missingFileCount = assets.Count(asset => !File.Exists(asset.FilePath));
+            var removedOrphanedItems = _repository.RemoveOrphanedRopeItems();
+            return new LibraryIntegrityReport(missingFileCount, removedOrphanedItems);
+        });
+
+        if (report.OrphanedRopeItemsRemoved > 0)
+        {
+            RopeChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        return report;
+    }
+
 
     private ImageAsset ImportCore(BitmapSource image, ImageSourceType sourceType)
     {

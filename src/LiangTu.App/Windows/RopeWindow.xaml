@@ -13,7 +13,8 @@
         ShowActivated="False"
         Topmost="True"
         WindowStartupLocation="Manual"
-        Style="{StaticResource BaseWindowStyle}">
+        Style="{StaticResource BaseWindowStyle}"
+        PreviewMouseWheel="RopeList_PreviewMouseWheel">
     <Window.Resources>
         <Style x:Key="GlassDeleteButtonStyle" TargetType="{x:Type Button}">
             <Setter Property="Width" Value="30" />
@@ -182,7 +183,6 @@
                  PreviewMouseLeftButtonDown="RopeList_PreviewMouseLeftButtonDown"
                  PreviewMouseLeftButtonUp="RopeList_PreviewMouseLeftButtonUp"
                  PreviewMouseMove="RopeList_PreviewMouseMove"
-                 PreviewMouseWheel="RopeList_PreviewMouseWheel"
                  MouseDoubleClick="RopeList_MouseDoubleClick"
                  KeyDown="RopeList_KeyDown">
             <ListBox.ItemsPanel>

@@ -1,4 +1,4 @@
-using LiangTu.Core;
+﻿using LiangTu.Core;
 using Microsoft.Data.Sqlite;
 
 namespace LiangTu.App.Data;
@@ -432,6 +432,17 @@ public sealed class ImageRepository
         }
 
         transaction.Commit();
+    }
+
+    public int RemoveOrphanedRopeItems()
+    {
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            DELETE FROM rope_items
+            WHERE image_id NOT IN (SELECT id FROM image_assets);
+            """;
+        return command.ExecuteNonQuery();
     }
 
     public void RemoveFromRope(Guid ropeItemId)
