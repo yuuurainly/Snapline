@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using LiangTu.App.Infrastructure;
 using LiangTu.Core;
 
@@ -24,6 +24,7 @@ public partial class SettingsWindow : Window
         RopeAnimationCheck.IsChecked = current.RopeAnimationEnabled;
         StartupCheck.IsChecked = current.StartWithWindows;
         AutoHideSecondsBox.IsEnabled = current.AutoHide;
+        SelectTheme(current.Theme);
         Loaded += SettingsWindow_Loaded;
     }
 
@@ -79,6 +80,7 @@ public partial class SettingsWindow : Window
         candidate.AutoCollect = AutoCollectCheck.IsChecked == true;
         candidate.RopeAnimationEnabled = RopeAnimationCheck.IsChecked == true;
         candidate.StartWithWindows = StartupCheck.IsChecked == true;
+        candidate.Theme = SelectedTheme();
         candidate.Normalize();
 
         var error = HotkeyService.Validate(candidate);
@@ -97,6 +99,8 @@ public partial class SettingsWindow : Window
         {
             Directory.CreateDirectory(candidate.ScreenshotsDirectory);
             _settings.Save(candidate);
+            ThemeService.Apply(candidate.Theme);
+            _themeSaved = true;
             StartupRegistration.SetEnabled(candidate.StartWithWindows);
             DialogResult = true;
         }
@@ -109,5 +113,62 @@ public partial class SettingsWindow : Window
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
         }
+    }
+
+    private bool _suppressThemePreview;
+    private bool _themeSaved;
+
+    private void ThemeBox_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        if (_suppressThemePreview)
+        {
+            return;
+        }
+
+        ThemeService.Apply(SelectedTheme());
+    }
+
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+    {
+        base.OnClosing(e);
+        if (!_themeSaved)
+        {
+            ThemeService.Apply(_settings.Current.Theme);
+        }
+    }
+
+    private void SelectTheme(string? theme)
+    {
+        _suppressThemePreview = true;
+        try
+        {
+            SelectThemeCore(theme);
+        }
+        finally
+        {
+            _suppressThemePreview = false;
+        }
+    }
+
+    private void SelectThemeCore(string? theme)
+    {
+        var normalized = ThemeService.Normalize(theme);
+        foreach (var item in ThemeBox.Items.OfType<System.Windows.Controls.ComboBoxItem>())
+        {
+            if (string.Equals(item.Tag as string, normalized, StringComparison.Ordinal))
+            {
+                ThemeBox.SelectedItem = item;
+                return;
+            }
+        }
+
+        ThemeBox.SelectedIndex = 0;
+    }
+
+    private string SelectedTheme()
+    {
+        return ThemeBox.SelectedItem is System.Windows.Controls.ComboBoxItem item
+            ? ThemeService.Normalize(item.Tag as string)
+            : ThemeService.Glass;
     }
 }

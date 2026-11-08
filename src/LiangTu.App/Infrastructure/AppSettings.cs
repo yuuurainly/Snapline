@@ -1,4 +1,4 @@
-namespace LiangTu.App.Infrastructure;
+﻿namespace LiangTu.App.Infrastructure;
 
 public sealed class AppSettings
 {
@@ -22,6 +22,8 @@ public sealed class AppSettings
 
     public bool StartWithWindows { get; set; }
 
+    public string Theme { get; set; } = ThemeService.Glass;
+
     public void Normalize()
     {
         ScreenshotsDirectory = string.IsNullOrWhiteSpace(ScreenshotsDirectory)
@@ -31,6 +33,7 @@ public sealed class AppSettings
         RegionHotkey = NormalizeHotkey(RegionHotkey, "Alt+S");
         WindowHotkey = NormalizeHotkey(WindowHotkey, "F1");
         PinHotkey = NormalizeHotkey(PinHotkey, "F3");
+        Theme = ThemeService.Normalize(Theme);
     }
 
     private static string NormalizeHotkey(string? value, string fallback)

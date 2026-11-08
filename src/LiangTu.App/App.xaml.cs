@@ -68,6 +68,7 @@ public partial class App : Application
             }
 
             _settings = new SettingsService(_paths);
+            ThemeService.Apply(_settings.Current.Theme);
             _settings.Current.Normalize();
 
             _repository = new ImageRepository(_paths.DatabasePath);
