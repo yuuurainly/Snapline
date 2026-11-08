@@ -1,35 +1,47 @@
-﻿namespace LiangTu.Core;
+namespace LiangTu.Core;
+
+/// <summary>
+/// 绳子上一整排卡片的摆放度量。顺序从旧到新，最新的一张在最右侧。
+/// </summary>
+/// <param name="TotalWidth">所有卡片连同间距的总宽度。</param>
+/// <param name="ContentWidth">整排内容的宽度，放不下时会大于可视宽度。</param>
+/// <param name="Left">整排内容左边缘相对可视区域的位置；放得下时居中。</param>
+/// <param name="MaxScroll">横向滚动的最大偏移；放得下时为 0。</param>
+public readonly record struct RopeRowMetrics(
+    double TotalWidth,
+    double ContentWidth,
+    double Left,
+    double MaxScroll);
 
 public static class RopeLayoutPolicy
 {
-    private const double CardChrome = 10;
-    private const double Spacing = 14;
+    public const double DefaultSpacing = 14;
 
-    public static int VisibleCardCount(
+    /// <summary>横向滚动时两端保留的空白，避免最新/最旧的卡片贴边。</summary>
+    public const double EdgePadding = 16;
+
+    public static RopeRowMetrics Measure(
         IReadOnlyList<double> cardWidths,
         double availableWidth,
-        double windowWidth)
+        double spacing = DefaultSpacing)
     {
-        if (cardWidths.Count == 0)
+        var totalWidth = 0d;
+        for (var index = 0; index < cardWidths.Count; index++)
         {
-            return 0;
-        }
-
-        var used = 0d;
-        var count = 0;
-        foreach (var width in cardWidths)
-        {
-            var needed = width + CardChrome + (count == 0 ? 0 : Spacing);
-            if (count > 0 && used + needed > availableWidth)
+            totalWidth += Math.Max(0, cardWidths[index]);
+            if (index > 0)
             {
-                break;
+                totalWidth += spacing;
             }
-
-            used += needed;
-            count++;
         }
 
-        // 按可用宽度挂满整条绳子，不再固定最多三张；放不下的部分进入右侧堆叠。
-        return Math.Max(1, count);
+        var available = Math.Max(0, availableWidth);
+        var contentWidth = Math.Max(available, totalWidth + (EdgePadding * 2));
+        var left = (contentWidth - totalWidth) / 2;
+        return new RopeRowMetrics(
+            totalWidth,
+            contentWidth,
+            left,
+            Math.Max(0, contentWidth - available));
     }
 }

@@ -6,32 +6,45 @@ namespace LiangTu.Core.Tests;
 public sealed class RopeLayoutPolicyTests
 {
     [TestMethod]
-    public void WideWindow_FillsAvailableRopeWidth()
+    public void RowThatFits_IsCentered_WithoutScrolling()
+    {
+        var metrics = RopeLayoutPolicy.Measure(new[] { 120d, 72d }, 1060);
+
+        Assert.AreEqual(206, metrics.TotalWidth, 0.001);
+        Assert.AreEqual(1060, metrics.ContentWidth, 0.001);
+        Assert.AreEqual((1060 - 206) / 2d, metrics.Left, 0.001);
+        Assert.AreEqual(0, metrics.MaxScroll, 0.001);
+    }
+
+    [TestMethod]
+    public void RowThatOverflows_AddsEdgePadding_AndScrollRange()
     {
         var widths = Enumerable.Repeat(166d, 10).ToArray();
 
-        var visible = RopeLayoutPolicy.VisibleCardCount(widths, 1060, 1440);
+        var metrics = RopeLayoutPolicy.Measure(widths, 1060);
 
-        Assert.AreEqual(5, visible);
+        var total = (10 * 166d) + (9 * 14d);
+        Assert.AreEqual(total, metrics.TotalWidth, 0.001);
+        Assert.AreEqual(total + 32, metrics.ContentWidth, 0.001);
+        Assert.AreEqual(RopeLayoutPolicy.EdgePadding, metrics.Left, 0.001);
+        Assert.AreEqual(total + 32 - 1060, metrics.MaxScroll, 0.001);
     }
 
     [TestMethod]
-    public void NarrowWindow_KeepsOnlyCardsThatFit()
+    public void EmptyRow_KeepsViewportWidth()
     {
-        var widths = Enumerable.Repeat(166d, 5).ToArray();
+        var metrics = RopeLayoutPolicy.Measure([], 800);
 
-        var visible = RopeLayoutPolicy.VisibleCardCount(widths, 380, 760);
-
-        Assert.AreEqual(2, visible);
+        Assert.AreEqual(0, metrics.TotalWidth, 0.001);
+        Assert.AreEqual(800, metrics.ContentWidth, 0.001);
+        Assert.AreEqual(0, metrics.MaxScroll, 0.001);
     }
 
     [TestMethod]
-    public void SmallLibrary_ShowsAllCards()
+    public void DefaultSpacing_IsUsedWhenNotProvided()
     {
-        var widths = new[] { 120d, 72d };
+        var metrics = RopeLayoutPolicy.Measure(new[] { 100d, 100d }, 2000);
 
-        var visible = RopeLayoutPolicy.VisibleCardCount(widths, 1060, 1440);
-
-        Assert.AreEqual(2, visible);
+        Assert.AreEqual(214, metrics.TotalWidth, 0.001);
     }
 }

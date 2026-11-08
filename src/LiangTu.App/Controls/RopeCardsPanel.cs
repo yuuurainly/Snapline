@@ -2,11 +2,16 @@
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using LiangTu.Core;
 using Panel = System.Windows.Controls.Panel;
 using Size = System.Windows.Size;
 
 namespace LiangTu.App.Controls;
 
+/// <summary>
+/// 把卡片按「整排等距、最新在最右」的顺序排在绳子上；
+/// 放不下时整排内容加宽，通过 <see cref="ScrollOffset"/> 横向滚动。
+/// </summary>
 public sealed class RopeCardsPanel : Panel
 {
     public static readonly DependencyProperty SpacingProperty = DependencyProperty.Register(
@@ -33,7 +38,31 @@ public sealed class RopeCardsPanel : Panel
             3d,
             FrameworkPropertyMetadataOptions.AffectsArrange));
 
+    public static readonly DependencyProperty ScrollOffsetProperty = DependencyProperty.Register(
+        nameof(ScrollOffset),
+        typeof(double),
+        typeof(RopeCardsPanel),
+        new FrameworkPropertyMetadata(
+            0d,
+            FrameworkPropertyMetadataOptions.AffectsArrange));
+
+    private static readonly DependencyPropertyKey MaxScrollPropertyKey =
+        DependencyProperty.RegisterReadOnly(
+            nameof(MaxScroll),
+            typeof(double),
+            typeof(RopeCardsPanel),
+            new FrameworkPropertyMetadata(0d));
+
+    public static readonly DependencyProperty MaxScrollProperty = MaxScrollPropertyKey.DependencyProperty;
+
     private readonly Dictionary<UIElement, Point> _previousPositions = [];
+    private double _lastArrangedOffset;
+
+    public RopeCardsPanel()
+    {
+        // 整排内容可能比面板更宽，超出的部分必须裁掉。
+        ClipToBounds = true;
+    }
 
     public double Spacing
     {
@@ -52,6 +81,14 @@ public sealed class RopeCardsPanel : Panel
         get => (double)GetValue(BaseTopProperty);
         set => SetValue(BaseTopProperty, value);
     }
+
+    public double ScrollOffset
+    {
+        get => (double)GetValue(ScrollOffsetProperty);
+        set => SetValue(ScrollOffsetProperty, value);
+    }
+
+    public double MaxScroll => (double)GetValue(MaxScrollProperty);
 
     protected override Size MeasureOverride(Size availableSize)
     {
@@ -73,43 +110,31 @@ public sealed class RopeCardsPanel : Panel
         if (InternalChildren.Count == 0)
         {
             _previousPositions.Clear();
+            _lastArrangedOffset = 0;
+            SetValue(MaxScrollPropertyKey, 0d);
             return finalSize;
         }
 
-        var first = InternalChildren[0];
-        var centerX = finalSize.Width / 2;
-        var firstX = centerX - (first.DesiredSize.Width / 2);
-        ArrangeChild(first, firstX, finalSize, animate: true);
+        var widths = new double[InternalChildren.Count];
+        for (var index = 0; index < InternalChildren.Count; index++)
+        {
+            widths[index] = InternalChildren[index].DesiredSize.Width;
+        }
 
-        var leftCursor = firstX - Spacing;
-        var rightCursor = firstX + first.DesiredSize.Width + Spacing;
-        var fillingLeft = true;
-        for (var index = 1; index < InternalChildren.Count; index++)
+        var metrics = RopeLayoutPolicy.Measure(widths, finalSize.Width, Spacing);
+        SetValue(MaxScrollPropertyKey, metrics.MaxScroll);
+
+        var offset = Math.Clamp(ScrollOffset, 0, metrics.MaxScroll);
+        var scrolling = Math.Abs(offset - _lastArrangedOffset) > 0.5;
+        _lastArrangedOffset = offset;
+
+        var x = metrics.Left - offset;
+        for (var index = 0; index < InternalChildren.Count; index++)
         {
             var child = InternalChildren[index];
-            double x;
-            if (fillingLeft)
-            {
-                var candidate = leftCursor - child.DesiredSize.Width;
-                if (candidate >= 0)
-                {
-                    x = candidate;
-                    leftCursor = x - Spacing;
-                }
-                else
-                {
-                    fillingLeft = false;
-                    x = rightCursor;
-                    rightCursor = x + child.DesiredSize.Width + Spacing;
-                }
-            }
-            else
-            {
-                x = rightCursor;
-                rightCursor = x + child.DesiredSize.Width + Spacing;
-            }
-
-            ArrangeChild(child, x, finalSize, animate: true);
+            // 滚动过程中不做逐卡片的位移补间，否则卡片会追着旧位置产生拖影。
+            ArrangeChild(child, x, finalSize, animate: !scrolling);
+            x += widths[index] + Spacing;
         }
 
         var active = new HashSet<UIElement>(InternalChildren.Cast<UIElement>());

@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -7,6 +7,7 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using LiangTu.App.Controls;
 using LiangTu.App.Infrastructure;
 using LiangTu.App.Services;
 using LiangTu.App.ViewModels;
@@ -28,7 +29,6 @@ public partial class RopeWindow : Window
     private readonly DispatcherTimer _holdHintTimer;
     private readonly DispatcherTimer _longPressTimer;
     private readonly DispatcherTimer _singleClickTimer;
-    private readonly DispatcherTimer _wheelMomentumTimer;
     private readonly HashSet<Guid> _knownRopeImageIds = [];
     private readonly HashSet<Guid> _pendingHangImageIds = [];
     private readonly ObservableCollection<RopeImageViewModel> _visibleRopeItems = [];
@@ -49,9 +49,9 @@ public partial class RopeWindow : Window
     private bool _hasLoadedRope;
     private bool _refreshInProgress;
     private bool _refreshRequested;
-    private int _visibleOffset;
-    private int _wheelMomentumDirection;
-    private int _wheelMomentumSteps;
+    private double _scrollTarget;
+    private bool _scrollToEndRequested;
+    private RopeCardsPanel? _cardsPanel;
     private Border? _activeHoldHint;
     private ListBoxItem? _dragContainer;
     private TranslateTransform? _detachTransform;
@@ -110,12 +110,6 @@ public partial class RopeWindow : Window
                 Math.Max(180, System.Windows.Forms.SystemInformation.DoubleClickTime)),
         };
         _singleClickTimer.Tick += SingleClickTimer_Tick;
-
-        _wheelMomentumTimer = new DispatcherTimer(DispatcherPriority.Input)
-        {
-            Interval = TimeSpan.FromMilliseconds(90),
-        };
-        _wheelMomentumTimer.Tick += WheelMomentumTimer_Tick;
 
         SourceInitialized += RopeWindow_SourceInitialized;
         Closed += RopeWindow_Closed;
@@ -238,7 +232,7 @@ public partial class RopeWindow : Window
         try
         {
             var items = (await _library.GetRopeItemsAsync())
-                .OrderByDescending(item => item.SortPosition)
+                .OrderBy(item => item.SortPosition)
                 .ToList();
             var newImageIds = _hasLoadedRope
                 ? items
@@ -275,8 +269,8 @@ public partial class RopeWindow : Window
             }
             if (newImageIds.Count > 0)
             {
-                _visibleOffset = 0;
-                StopWheelMomentum();
+                // 最新的一张在最右侧；新图到达后把绳子滚到最右，让新卡片直接可见。
+                _scrollToEndRequested = true;
             }
 
             _allRopeViewModels = viewModels;
@@ -287,14 +281,6 @@ public partial class RopeWindow : Window
                 ToastRequested?.Invoke(
                     this,
                     $"{unavailableThumbnailCount} 张图片的缩略图不可用，原图记录已保留。");
-            }
-
-            if (viewModels.Count > 0)
-            {
-                if (RopeList.SelectedItem is null)
-                {
-                    RopeList.SelectedIndex = 0;
-                }
             }
 
             await Dispatcher.InvokeAsync(PlayPendingHangAnimations, DispatcherPriority.Loaded);
@@ -395,7 +381,6 @@ public partial class RopeWindow : Window
         _holdHintTimer.Stop();
         _longPressTimer.Stop();
         _singleClickTimer.Stop();
-        _wheelMomentumTimer.Stop();
         _hotkeys.Pressed -= Hotkeys_Pressed;
         _clipboardMonitor.ClipboardChanged -= ClipboardMonitor_ClipboardChanged;
         _library.RopeChanged -= Library_RopeChanged;
@@ -883,36 +868,34 @@ public partial class RopeWindow : Window
         if (_allRopeViewModels.Count == 0)
         {
             _visibleRopeItems.Clear();
-            OverflowStackView.ItemsSource = null;
-            OverflowButton.Visibility = Visibility.Collapsed;
+            _scrollTarget = 0;
+            _scrollToEndRequested = false;
+            CardsPanel?.BeginAnimation(RopeCardsPanel.ScrollOffsetProperty, null);
+            if (CardsPanel is { } emptyPanel)
+            {
+                emptyPanel.ScrollOffset = 0;
+            }
+
             return;
         }
 
         var selectedId = (RopeList.SelectedItem as RopeImageViewModel)?.Id;
-        const double balancedMargin = 86;
-        var initialAvailable = Math.Max(180, Width - (balancedMargin * 2));
-        var visibleCount = ComputeVisibleCount(initialAvailable);
-        var hasOverflow = visibleCount < _allRopeViewModels.Count;
-        var rightReserve = hasOverflow ? 190d : 86d;
-        var leftReserve = hasOverflow ? 190d : 86d;
-        RopeList.Margin = new Thickness(leftReserve, 2, rightReserve, 0);
-        if (hasOverflow)
+        SynchronizeVisibleItems(_allRopeViewModels);
+        RopeList.Margin = new Thickness(86, 2, 86, 0);
+
+        // 先让面板按新的一排卡片完成排布，再以面板实测的滚动范围为准。
+        RopeList.UpdateLayout();
+        var maximumScroll = CardsPanel?.MaxScroll ?? ComputeRowMetrics().MaxScroll;
+        _scrollTarget = _scrollToEndRequested
+            ? maximumScroll
+            : Math.Clamp(_scrollTarget, 0, maximumScroll);
+        _scrollToEndRequested = false;
+        CardsPanel?.BeginAnimation(RopeCardsPanel.ScrollOffsetProperty, null);
+        if (CardsPanel is { } panel)
         {
-            visibleCount = ComputeVisibleCount(Math.Max(180, Width - (leftReserve + rightReserve)));
+            panel.ScrollOffset = _scrollTarget;
         }
 
-        visibleCount = Math.Clamp(visibleCount, 1, _allRopeViewModels.Count);
-        var maximumOffset = Math.Max(0, _allRopeViewModels.Count - visibleCount);
-        _visibleOffset = Math.Clamp(_visibleOffset, 0, maximumOffset);
-        SynchronizeVisibleItems(
-            _allRopeViewModels.Skip(_visibleOffset).Take(visibleCount).ToList());
-        var visibleIds = _visibleRopeItems.Select(item => item.Id).ToHashSet();
-        var hidden = _allRopeViewModels
-            .Where(item => !visibleIds.Contains(item.Id))
-            .ToList();
-        OverflowStackView.ItemsSource = hidden.Take(5).Reverse().ToList();
-        OverflowCountText.Text = hidden.Count.ToString();
-        OverflowButton.Visibility = hidden.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
 
         if (selectedId is not null)
         {
@@ -926,18 +909,92 @@ public partial class RopeWindow : Window
                 }
             }
 
-            RopeList.SelectedIndex = selectedIndex >= 0
-                ? selectedIndex
-                : Math.Min(0, _visibleRopeItems.Count - 1);
+            RopeList.SelectedIndex = selectedIndex;
+        }
+
+        if (RopeList.SelectedIndex < 0 && _visibleRopeItems.Count > 0)
+        {
+            RopeList.SelectedIndex = _visibleRopeItems.Count - 1;
         }
     }
 
-    private int ComputeVisibleCount(double availableWidth)
+    private RopeCardsPanel? CardsPanel => _cardsPanel ??= FindDescendant<RopeCardsPanel>(RopeList);
+
+    private RopeRowMetrics ComputeRowMetrics()
     {
-        return RopeLayoutPolicy.VisibleCardCount(
-            _allRopeViewModels.Select(item => item.FrameWidth).ToList(),
-            availableWidth,
-            Width);
+        var available = RopeList.ActualWidth;
+        if (double.IsNaN(available) || available <= 0)
+        {
+            available = Math.Max(0, Width - 172);
+        }
+
+        return RopeLayoutPolicy.Measure(
+            _visibleRopeItems.Select(item => item.FrameWidth).ToList(),
+            available,
+            CardsPanel?.Spacing ?? RopeLayoutPolicy.DefaultSpacing);
+    }
+
+    private void ScrollToSelectedCard()
+    {
+        var index = RopeList.SelectedIndex;
+        if (index < 0 || index >= _visibleRopeItems.Count)
+        {
+            return;
+        }
+
+        var metrics = ComputeRowMetrics();
+        var left = metrics.Left;
+        for (var candidate = 0; candidate < index; candidate++)
+        {
+            left += _visibleRopeItems[candidate].FrameWidth + (CardsPanel?.Spacing ?? RopeLayoutPolicy.DefaultSpacing);
+        }
+
+        var right = left + _visibleRopeItems[index].FrameWidth;
+        var viewport = Math.Max(0, RopeList.ActualWidth);
+        var viewLeft = left - _scrollTarget;
+        if (viewLeft < 0)
+        {
+            _scrollTarget = Math.Clamp(_scrollTarget + viewLeft - 16, 0, metrics.MaxScroll);
+        }
+        else if (right - _scrollTarget > viewport)
+        {
+            _scrollTarget = Math.Clamp(_scrollTarget + right - viewport + 16, 0, metrics.MaxScroll);
+        }
+        else
+        {
+            return;
+        }
+
+        AnimateScroll(_scrollTarget);
+    }
+
+    private void AnimateScroll(double target)
+    {
+        var panel = CardsPanel;
+        if (panel is null)
+        {
+            return;
+        }
+
+        var from = panel.ScrollOffset;
+        panel.BeginAnimation(RopeCardsPanel.ScrollOffsetProperty, null);
+        if (Math.Abs(from - target) < 0.5)
+        {
+            return;
+        }
+
+        if (!ShouldAnimate)
+        {
+            panel.ScrollOffset = target;
+            return;
+        }
+
+        panel.BeginAnimation(
+            RopeCardsPanel.ScrollOffsetProperty,
+            new DoubleAnimation(from, target, TimeSpan.FromMilliseconds(180))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+            });
     }
 
     private void SynchronizeVisibleItems(IReadOnlyList<RopeImageViewModel> target)
@@ -992,7 +1049,6 @@ public partial class RopeWindow : Window
 
     private void RopeList_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        StopWheelMomentum();
         _holdHintTimer.Stop();
         _longPressTimer.Stop();
         HideHoldHint();
@@ -1073,45 +1129,15 @@ public partial class RopeWindow : Window
             return;
         }
 
-        var direction = e.Delta > 0 ? -1 : 1;
-        if (!ScrollCards(direction))
+        var maximumScroll = CardsPanel?.MaxScroll ?? ComputeRowMetrics().MaxScroll;
+        if (maximumScroll <= 0)
         {
             return;
         }
 
-        _wheelMomentumDirection = direction;
-        _wheelMomentumSteps = Math.Abs(e.Delta) >= 240 ? 2 : 1;
-        _wheelMomentumTimer.Start();
+        _scrollTarget = Math.Clamp(_scrollTarget - e.Delta, 0, maximumScroll);
+        AnimateScroll(_scrollTarget);
         e.Handled = true;
-    }
-
-    private bool ScrollCards(int direction)
-    {
-        var before = _visibleOffset;
-        _visibleOffset += direction;
-        ApplyRopePresentation();
-        return before != _visibleOffset;
-    }
-
-    private void WheelMomentumTimer_Tick(object? sender, EventArgs e)
-    {
-        if (_wheelMomentumSteps <= 0 || _dragging || _detaching)
-        {
-            StopWheelMomentum();
-            return;
-        }
-
-        _wheelMomentumSteps--;
-        if (!ScrollCards(_wheelMomentumDirection))
-        {
-            StopWheelMomentum();
-        }
-    }
-
-    private void StopWheelMomentum()
-    {
-        _wheelMomentumTimer.Stop();
-        _wheelMomentumSteps = 0;
     }
 
     private void RopeList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
@@ -1164,7 +1190,6 @@ public partial class RopeWindow : Window
         _detachTransform = null;
         _dragging = false;
         _detaching = false;
-        StopWheelMomentum();
         _longPressTriggered = false;
         _doubleClickTriggered = false;
         _pressedItem = null;
@@ -1379,7 +1404,7 @@ public partial class RopeWindow : Window
 
         var direction = e.Key == Key.Left ? -1 : 1;
         RopeList.SelectedIndex = Math.Clamp(RopeList.SelectedIndex + direction, 0, RopeList.Items.Count - 1);
-        RopeList.ScrollIntoView(RopeList.SelectedItem);
+        ScrollToSelectedCard();
         e.Handled = true;
     }
 
@@ -1598,6 +1623,31 @@ public partial class RopeWindow : Window
             translate.X = 0;
             translate.Y = 0;
         }
+    }
+
+    private static T? FindDescendant<T>(DependencyObject? root)
+        where T : DependencyObject
+    {
+        if (root is null)
+        {
+            return null;
+        }
+
+        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
+        {
+            var child = VisualTreeHelper.GetChild(root, index);
+            if (child is T match)
+            {
+                return match;
+            }
+
+            if (FindDescendant<T>(child) is { } nested)
+            {
+                return nested;
+            }
+        }
+
+        return null;
     }
 
     private static T? FindTemplateElement<T>(DependencyObject? root, string name)
