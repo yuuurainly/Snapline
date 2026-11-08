@@ -32,6 +32,12 @@
 - 帮助窗口的快捷键为打开时快照，修改快捷键后重新打开即可。
 - 日志只保留 `errors.log` 与 `errors.log.1` 两份。
 
+### 发布包与校验
+
+- `artifacts/publish/LiangTu-1.0.0-win-x64.zip`：自包含便携版（解压即用，需 Windows 10 1809+ / x64）。
+- `artifacts/publish/SHA256SUMS.txt`：包含 ZIP 与 `win-x64-next/LiangTu.exe` 的 SHA-256。
+- 桌面快捷方式默认指向 `artifacts/publish/win-x64-next/LiangTu.exe`；替换版本时保持该目录或重建快捷方式即可。
+
 ### 升级说明
 
 - 从 V1 升级时会自动迁移数据库；迁移前生成备份。如遇问题，可用 `main` 分支的 V1 版本回滚，数据目录保持兼容。
