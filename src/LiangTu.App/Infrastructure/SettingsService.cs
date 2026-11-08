@@ -61,9 +61,9 @@ public sealed class SettingsService : AppSettingsAccessor
 
         try
         {
-            var settings = JsonSerializer.Deserialize<AppSettings>(
-                File.ReadAllText(_settingsPath),
-                SerializerOptions) ?? new AppSettings();
+            // 用户可能用记事本等编辑器保存，文件可能带 UTF-8 BOM；System.Text.Json 会把它当成非法字符。
+            var json = File.ReadAllText(_settingsPath).TrimStart('\uFEFF', ' ', '\t', '\r', '\n');
+            var settings = JsonSerializer.Deserialize<AppSettings>(json, SerializerOptions) ?? new AppSettings();
             settings.Normalize();
             return settings;
         }

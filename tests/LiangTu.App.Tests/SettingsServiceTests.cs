@@ -32,6 +32,35 @@ public sealed class SettingsServiceTests
     }
 
     [TestMethod]
+    public void Utf8BomSettings_LoadSuccessfully()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "LiangTu.Tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var paths = new AppPaths(root);
+            paths.EnsureDirectories();
+            var json = @"{
+  ""AutoCollect"": false,
+  ""AutoHideSeconds"": 45,
+  ""Theme"": ""dusk""
+}";
+            File.WriteAllText(paths.SettingsPath, json, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+
+            var service = new SettingsService(paths);
+
+            Assert.IsFalse(service.Current.AutoCollect);
+            Assert.AreEqual(45, service.Current.AutoHideSeconds);
+            Assert.AreEqual(ThemeService.Dusk, service.Current.Theme);
+            Assert.HasCount(0, Directory.GetFiles(root, "settings.corrupt-*.json"));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [TestMethod]
     public void Theme_IsNormalizedAndRoundTrips()
     {
         var root = Path.Combine(Path.GetTempPath(), "LiangTu.Tests", Guid.NewGuid().ToString("N"));
