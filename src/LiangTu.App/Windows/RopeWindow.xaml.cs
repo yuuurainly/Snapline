@@ -866,6 +866,7 @@ public partial class RopeWindow : Window
                     new CubicEase { EasingMode = EasingMode.EaseOut }));
                 fly.BeginAnimation(TranslateTransform.YProperty, flyY);
                 flyY.Completed += (_, _) => container.IsHitTestVisible = true;
+                RestoreHitTestAfterDelay(container, delay + flyDuration + TimeSpan.FromMilliseconds(80));
 
                 var settle = new DoubleAnimation(1, flyDuration)
                 {
@@ -892,6 +893,22 @@ public partial class RopeWindow : Window
 
             container.BeginAnimation(OpacityProperty, reveal);
         }
+    }
+
+    private void RestoreHitTestAfterDelay(UIElement container, TimeSpan delay)
+    {
+        var timer = new DispatcherTimer(DispatcherPriority.Background)
+        {
+            Interval = delay < TimeSpan.FromMilliseconds(100)
+                ? TimeSpan.FromMilliseconds(100)
+                : delay,
+        };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            container.IsHitTestVisible = true;
+        };
+        timer.Start();
     }
 
     private void ApplyRopePresentation()
@@ -1374,6 +1391,7 @@ public partial class RopeWindow : Window
                 EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
             });
     }
+
 
     private void BeginDetachDrag(Point current)
     {
