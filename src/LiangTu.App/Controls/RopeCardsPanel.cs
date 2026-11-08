@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -83,14 +83,25 @@ public sealed class RopeCardsPanel : Panel
 
         var leftCursor = firstX - Spacing;
         var rightCursor = firstX + first.DesiredSize.Width + Spacing;
+        var fillingLeft = true;
         for (var index = 1; index < InternalChildren.Count; index++)
         {
             var child = InternalChildren[index];
             double x;
-            if (index % 2 == 1)
+            if (fillingLeft)
             {
-                x = leftCursor - child.DesiredSize.Width;
-                leftCursor = x - Spacing;
+                var candidate = leftCursor - child.DesiredSize.Width;
+                if (candidate >= 0)
+                {
+                    x = candidate;
+                    leftCursor = x - Spacing;
+                }
+                else
+                {
+                    fillingLeft = false;
+                    x = rightCursor;
+                    rightCursor = x + child.DesiredSize.Width + Spacing;
+                }
             }
             else
             {
