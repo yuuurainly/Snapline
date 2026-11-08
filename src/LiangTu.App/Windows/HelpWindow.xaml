@@ -1,0 +1,152 @@
+<Window x:Class="LiangTu.App.Windows.HelpWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="帮助 · 晾图"
+        Width="780"
+        Height="640"
+        MinWidth="640"
+        MinHeight="480"
+        WindowStartupLocation="CenterOwner"
+        Style="{StaticResource BaseWindowStyle}">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="92" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="72" />
+        </Grid.RowDefinitions>
+
+        <Grid Margin="32,22,32,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock Style="{StaticResource PageTitleStyle}"
+                           FontSize="28"
+                           Text="帮助与快捷键" />
+                <TextBlock Margin="0,4,0,0"
+                           Style="{StaticResource CaptionStyle}"
+                           Text="常用操作、数据位置和常见问题都在这里。" />
+            </StackPanel>
+            <Border Grid.Column="1"
+                    Padding="10,4"
+                    VerticalAlignment="Center"
+                    Background="{StaticResource AccentSoftBrush}"
+                    CornerRadius="{StaticResource BadgeCornerRadius}">
+                <TextBlock x:Name="VersionText"
+                           Style="{StaticResource CaptionStyle}"
+                           Text="1.0.0" />
+            </Border>
+        </Grid>
+
+        <ScrollViewer Grid.Row="1"
+                      Margin="32,0,24,8"
+                      VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="0,0,8,16">
+                <Border Style="{StaticResource SettingsCardStyle}">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource SectionTitleStyle}" Text="快速上手" />
+                        <TextBlock Margin="0,6,0,0" Style="{StaticResource CaptionStyle}" Text="快捷键可以在设置里修改。" />
+                        <Grid Margin="0,14,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="150" />
+                                <ColumnDefinition Width="150" />
+                                <ColumnDefinition Width="150" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource FieldLabelStyle}" Text="窗口截图" />
+                                <TextBlock Style="{StaticResource CaptionStyle}" Text="{Binding WindowHotkey, RelativeSource={RelativeSource AncestorType=Window}}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1">
+                                <TextBlock Style="{StaticResource FieldLabelStyle}" Text="区域截图" />
+                                <TextBlock Style="{StaticResource CaptionStyle}" Text="{Binding RegionHotkey, RelativeSource={RelativeSource AncestorType=Window}}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Style="{StaticResource FieldLabelStyle}" Text="剪贴板贴图" />
+                                <TextBlock Style="{StaticResource CaptionStyle}" Text="{Binding PinHotkey, RelativeSource={RelativeSource AncestorType=Window}}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="3">
+                                <TextBlock Style="{StaticResource FieldLabelStyle}" Text="唤出晾衣绳" />
+                                <TextBlock Style="{StaticResource CaptionStyle}" Text="鼠标移到屏幕上边缘" />
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <Border Margin="0,12,0,0" Style="{StaticResource SettingsCardStyle}">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource SectionTitleStyle}" Text="绳与卡片" />
+                        <TextBlock Margin="0,8,0,0" Style="{StaticResource CaptionStyle}" TextWrapping="Wrap"
+                                   Text="单击卡片复制原图，双击打开预览，长按 420 ms 松开进入标注，按住拖动可以把卡片取下或调整顺序。" />
+                        <TextBlock Margin="0,6,0,0" Style="{StaticResource CaptionStyle}" TextWrapping="Wrap"
+                                   Text="图片多了以后，滚轮在绳子上左右滚动；最新的一张始终在最右边，新图到达时会自动滚过去。" />
+                        <TextBlock Margin="0,6,0,0" Style="{StaticResource CaptionStyle}" TextWrapping="Wrap"
+                                   Text="绳子会在空闲一段时间后自动收起，鼠标移到顶部会重新出现；滚动和悬停期间不会自动收起。" />
+                    </StackPanel>
+                </Border>
+
+                <Border Margin="0,12,0,0" Style="{StaticResource SettingsCardStyle}">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource SectionTitleStyle}" Text="图片篮子与回收站" />
+                        <TextBlock Margin="0,8,0,0" Style="{StaticResource CaptionStyle}" TextWrapping="Wrap"
+                                   Text="托盘菜单可以打开图片篮子，支持多选、批量挂上绳子或取下。移入回收站的图片保留 30 天，可以随时恢复。" />
+                        <TextBlock Margin="0,6,0,0" Style="{StaticResource CaptionStyle}" TextWrapping="Wrap"
+                                   Text="按住桌面贴图拖动可以移动位置，拖动边缘可以缩放，Ctrl + 滚轮调整不透明度，右键可以重新挂回绳子。" />
+                    </StackPanel>
+                </Border>
+
+                <Border Margin="0,12,0,0" Style="{StaticResource SettingsCardStyle}">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource SectionTitleStyle}" Text="数据与备份" />
+                        <TextBlock Margin="0,8,0,0" Style="{StaticResource CaptionStyle}" TextWrapping="Wrap"
+                                   Text="所有图片保存在本机。截图与导入的图片在保存目录，数据库、缩略图、回收站和自动备份在数据目录。" />
+                        <TextBlock Margin="0,6,0,0"
+                                   FontFamily="{StaticResource MonoFont}"
+                                   Style="{StaticResource CaptionStyle}"
+                                   TextWrapping="Wrap"
+                                   Text="{Binding DataDirectory, RelativeSource={RelativeSource AncestorType=Window}}" />
+                        <TextBlock Margin="0,6,0,0" Style="{StaticResource CaptionStyle}" TextWrapping="Wrap"
+                                   Text="启动时会检查数据库和文件是否一致：缺失的文件显示占位图，无效的挂载记录会被清理。" />
+                    </StackPanel>
+                </Border>
+
+                <Border Margin="0,12,0,0" Style="{StaticResource SettingsCardStyle}">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource SectionTitleStyle}" Text="常见问题" />
+                        <TextBlock Margin="0,8,0,0" Style="{StaticResource CaptionStyle}" TextWrapping="Wrap"
+                                   Text="卡片显示灰色占位图：原图文件被移动或删除了，数据目录里会记一条错误日志，可以重新导入。" />
+                        <TextBlock Margin="0,6,0,0" Style="{StaticResource CaptionStyle}" TextWrapping="Wrap"
+                                   Text="绳子看起来不透明：正常模式是透明无边框的；如果窗口带白色背景和标题栏，说明程序以测试模式启动。" />
+                        <TextBlock Margin="0,6,0,0" Style="{StaticResource CaptionStyle}" TextWrapping="Wrap"
+                                   Text="多显示器：绳子跟随鼠标所在屏幕，从热区唤出时会移动到当前屏幕。" />
+                        <TextBlock Margin="0,6,0,0" Style="{StaticResource CaptionStyle}" TextWrapping="Wrap"
+                                   Text="遇到异常：程序会把错误写入数据目录下的 errors.log，重启后仍然可以继续使用。" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+
+        <Grid Grid.Row="2" Margin="32,8,32,18">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Button Click="OpenDataDirectory_Click" Content="打开数据目录" />
+            <Button Grid.Column="1"
+                    Margin="14,0,0,0"
+                    HorizontalAlignment="Left"
+                    Click="OpenErrorLog_Click"
+                    Content="查看错误日志" />
+            <Button Grid.Column="2"
+                    MinWidth="96"
+                    Click="Close_Click"
+                    Content="关闭" />
+        </Grid>
+    </Grid>
+</Window>

@@ -19,6 +19,9 @@ Windows 原生截图与桌面参考资料工具，使用 C#、WPF、Win32、SQLi
 - 系统托盘、设置、图片库、开机启动和可配置快捷键
 - 统一深色晾衣绳视觉、液体玻璃圆角相框、木夹与篮子入口，以及浅色 Windows 工作区
 - 产品图标已应用到 EXE、窗口和系统托盘
+- 玻璃、暖纸、夜间三套主题，设置页下拉即时预览、保存持久化
+- 启动时检查数据库与文件一致性：缺失文件显示占位图、清理孤儿挂载记录
+- 托盘「帮助与快捷键」窗口（`--open-help`），错误日志自动轮转
 - 单实例运行；重复启动会唤出已有晾衣绳，第二个进程静默退出
 - 提供 win-x64 self-contained 单文件发布和 ZIP 交付包
 
@@ -37,7 +40,8 @@ Windows 原生截图与桌面参考资料工具，使用 C#、WPF、Win32、SQLi
 - 数据库：`%LOCALAPPDATA%\LiangTu\liangtu.db`
 - 缩略图缓存：`%LOCALAPPDATA%\LiangTu\cache\thumbnails`
 - 设置：`%LOCALAPPDATA%\LiangTu\settings.json`
-- 错误日志：`%LOCALAPPDATA%\LiangTu\errors.log`
+- 错误日志：`%LOCALAPPDATA%\LiangTu\errors.log`（超过 1 MiB 轮转为 `errors.log.1`）
+- 发布说明：`docs/release-notes.md`
 - 数据库升级备份：`%LOCALAPPDATA%\LiangTu\backups`
 - 应用回收站：`%LOCALAPPDATA%\LiangTu\trash`
 

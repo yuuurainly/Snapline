@@ -221,6 +221,7 @@ public partial class App : Application
         _tray.RegionScreenshotRequested += async (_, _) => await CaptureRegionAsync();
         _tray.WindowScreenshotRequested += async (_, _) => await CaptureWindowAsync();
         _tray.PinClipboardRequested += async (_, _) => await PinClipboardAsync();
+        _tray.HelpRequested += (_, _) => OpenHelpWindow();
         _tray.ExitRequested += (_, _) => ExitApplication();
     }
 
@@ -469,12 +470,34 @@ public partial class App : Application
             "--open-library" => OpenLibraryWindow,
             "--open-trash" => () => OpenTrashWindow(),
             "--open-settings" => OpenSettingsWindow,
+            "--open-help" => () => OpenHelpWindow(),
             _ => null,
         };
         if (open is not null)
         {
             _rope.ShowRope();
             Dispatcher.BeginInvoke(open, DispatcherPriority.ApplicationIdle);
+        }
+    }
+
+    private void OpenHelpWindow()
+    {
+        _rope.PauseAutoHide();
+        try
+        {
+            var help = new HelpWindow(
+                _paths.RootDirectory,
+                _settings.Current.RegionHotkey,
+                _settings.Current.WindowHotkey,
+                _settings.Current.PinHotkey)
+            {
+                Owner = _rope,
+            };
+            help.ShowDialog();
+        }
+        finally
+        {
+            _rope.ResumeAutoHide();
         }
     }
 
@@ -562,6 +585,8 @@ public partial class App : Application
         }
     }
 
+    private const long MaxErrorLogBytes = 1024 * 1024;
+
     private void LogException(Exception exception)
     {
         try
@@ -571,11 +596,35 @@ public partial class App : Application
                 return;
             }
 
+            var logPath = Path.Combine(_paths.RootDirectory, "errors.log");
+            RotateErrorLog(logPath);
             File.AppendAllText(
-                Path.Combine(_paths.RootDirectory, "errors.log"),
+                logPath,
                 $"{DateTimeOffset.Now:O}{Environment.NewLine}{exception}{Environment.NewLine}{Environment.NewLine}");
         }
-        catch (IOException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
+    private static void RotateErrorLog(string logPath)
+    {
+        try
+        {
+            if (!File.Exists(logPath) || new FileInfo(logPath).Length < MaxErrorLogBytes)
+            {
+                return;
+            }
+
+            var previousPath = logPath + ".1";
+            if (File.Exists(previousPath))
+            {
+                File.Delete(previousPath);
+            }
+
+            File.Move(logPath, previousPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
         }
     }

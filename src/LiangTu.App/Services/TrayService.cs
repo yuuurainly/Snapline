@@ -51,6 +51,7 @@ public sealed class TrayService : IDisposable
         menu.Items.Add("回收站", null, (_, _) => TrashRequested?.Invoke(this, EventArgs.Empty));
         menu.Items.Add(_startupItem);
         menu.Items.Add(new Forms.ToolStripSeparator());
+        menu.Items.Add("帮助与快捷键", null, (_, _) => HelpRequested?.Invoke(this, EventArgs.Empty));
         menu.Items.Add("退出晾图", null, (_, _) => ExitRequested?.Invoke(this, EventArgs.Empty));
 
         _ropeItem.Click += (_, _) => ToggleRopeRequested?.Invoke(this, EventArgs.Empty);
@@ -86,6 +87,8 @@ public sealed class TrayService : IDisposable
     public event EventHandler? PinClipboardRequested;
 
     public event EventHandler? StartupToggleRequested;
+
+    public event EventHandler? HelpRequested;
 
     public event EventHandler? ExitRequested;
 
