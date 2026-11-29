@@ -1,0 +1,27 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+
+    <!-- 卡片 -->
+    <sys:Double x:Key="CardCornerRadius">10</sys:Double>
+    <sys:Double x:Key="CardHairlineThickness">0.85</sys:Double>
+    <sys:Double x:Key="CardOuterBorderThickness">3.2</sys:Double>
+    <sys:Double x:Key="CardSpacing">14</sys:Double>
+    <sys:Double x:Key="CardBaseTop">3</sys:Double>
+    <sys:Double x:Key="CardShadowWidth">26</sys:Double>
+    <sys:Double x:Key="CardShadowHeight">6</sys:Double>
+
+    <!-- 绳 -->
+    <sys:Double x:Key="RopeSag">24</sys:Double>
+
+    <!-- 提示药丸 -->
+    <sys:Double x:Key="HoldHintCornerRadius">7</sys:Double>
+
+    <!-- 木夹 -->
+    <sys:Double x:Key="ClothespinWidth">20</sys:Double>
+    <sys:Double x:Key="ClothespinHeight">38</sys:Double>
+
+    <!-- 交互 -->
+    <sys:Double x:Key="CardHoverScale">1.035</sys:Double>
+    <sys:Double x:Key="CardStaticTiltDegrees">2.5</sys:Double>
+</ResourceDictionary>

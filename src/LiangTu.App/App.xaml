@@ -5,6 +5,7 @@
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="Themes/Metrics.xaml" />
                 <ResourceDictionary Source="Themes/Colors.Glass.xaml" />
                 <ResourceDictionary Source="Themes/LiangTuTheme.xaml" />
             </ResourceDictionary.MergedDictionaries>
