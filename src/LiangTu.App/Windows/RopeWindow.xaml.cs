@@ -32,6 +32,8 @@ public partial class RopeWindow : Window
     private readonly DispatcherTimer _scrollInteractionTimer;
     private readonly HashSet<Guid> _knownRopeImageIds = [];
     private readonly HashSet<Guid> _pendingHangImageIds = [];
+    private bool _pinPressActive;
+    private FrameworkElement? _pressedPin;
     private readonly ObservableCollection<RopeImageViewModel> _visibleRopeItems = [];
     private IReadOnlyList<RopeImageViewModel> _allRopeViewModels = [];
     private RopeAutoHideStateMachine _visibility;
@@ -472,12 +474,21 @@ public partial class RopeWindow : Window
         BeginHoverInteraction();
         SetCardTrashVisibility(sender, visible: true);
         AnimateCardHover(sender, enlarged: true);
+        if (sender is Grid card)
+        {
+            AnimateCardTilt(card, 0);
+        }
     }
 
     private void RopeCard_MouseLeave(object sender, MouseEventArgs e)
     {
         SetCardTrashVisibility(sender, visible: false);
         AnimateCardHover(sender, enlarged: false);
+        if (sender is Grid card)
+        {
+            AnimateCardTilt(card, StaticTiltFor(card));
+        }
+
         EndHoverInteraction();
     }
 
@@ -489,7 +500,7 @@ public partial class RopeWindow : Window
         }
 
         var (scale, _) = EnsureCardVisualTransform(card);
-        var target = enlarged ? 1.018 : 1;
+        var target = enlarged ? HoverScale : 1;
         if (!ShouldAnimate)
         {
             scale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
@@ -506,6 +517,61 @@ public partial class RopeWindow : Window
         scale.BeginAnimation(
             ScaleTransform.ScaleYProperty,
             new DoubleAnimation(target, duration) { EasingFunction = easing });
+    }
+
+    private double HoverScale => TryFindResource("RopeHoverScale") is double value ? value : 1.035;
+
+    private static double StaticTiltFor(FrameworkElement card)
+    {
+        if (card.DataContext is not RopeImageViewModel viewModel)
+        {
+            return 0;
+        }
+
+        var bytes = viewModel.Id.ToByteArray();
+        uint hash = 2166136261;
+        foreach (var b in bytes)
+        {
+            hash ^= b;
+            hash *= 16777619;
+        }
+
+        var maxAngle = Application.Current?.TryFindResource("RopeTiltDegrees") is double value ? value : 2.5;
+        var magnitude = maxAngle * (0.64 + ((hash >> 5) & 7) * 0.048);
+        return ((hash >> 9) & 1) == 0 ? magnitude : -magnitude;
+    }
+
+    private void RopeCard_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is Grid card)
+        {
+            ApplyCardTilt(card, StaticTiltFor(card));
+        }
+    }
+
+    private static void ApplyCardTilt(Grid card, double angle)
+    {
+        var (_, rotation) = EnsureCardVisualTransform(card);
+        rotation.BeginAnimation(RotateTransform.AngleProperty, null);
+        rotation.Angle = angle;
+    }
+
+    private void AnimateCardTilt(Grid card, double target)
+    {
+        var (_, rotation) = EnsureCardVisualTransform(card);
+        if (!ShouldAnimate)
+        {
+            rotation.BeginAnimation(RotateTransform.AngleProperty, null);
+            rotation.Angle = target;
+            return;
+        }
+
+        rotation.BeginAnimation(
+            RotateTransform.AngleProperty,
+            new DoubleAnimation(target, TimeSpan.FromMilliseconds(140))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+            });
     }
 
     private static TranslateTransform EnsureCardTranslate(Grid card)
@@ -780,6 +846,7 @@ public partial class RopeWindow : Window
 
     private void PlayPendingHangAnimations()
     {
+        ScheduleStaticTiltSettle();
         if (!IsLoaded
             || !_visibility.IsVisible
             || _windowAnimationRunning
@@ -865,7 +932,11 @@ public partial class RopeWindow : Window
                     KeyTime.FromTimeSpan(flyDuration),
                     new CubicEase { EasingMode = EasingMode.EaseOut }));
                 fly.BeginAnimation(TranslateTransform.YProperty, flyY);
-                flyY.Completed += (_, _) => container.IsHitTestVisible = true;
+                flyY.Completed += (_, _) =>
+                {
+                    container.IsHitTestVisible = true;
+                    ApplyCardTilt(card, StaticTiltFor(card));
+                };
                 RestoreHitTestAfterDelay(container, delay + flyDuration + TimeSpan.FromMilliseconds(80));
 
                 var settle = new DoubleAnimation(1, flyDuration)
@@ -892,6 +963,35 @@ public partial class RopeWindow : Window
             }
 
             container.BeginAnimation(OpacityProperty, reveal);
+        }
+    }
+
+    private void ScheduleStaticTiltSettle()
+    {
+        var timer = new DispatcherTimer(DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromMilliseconds(1100),
+        };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            ApplyStaticTiltsToVisibleCards();
+        };
+        timer.Start();
+    }
+
+    private void ApplyStaticTiltsToVisibleCards()
+    {
+        foreach (var item in RopeList.Items.OfType<RopeImageViewModel>())
+        {
+            if (RopeList.ItemContainerGenerator.ContainerFromItem(item) is not ListBoxItem container
+                || FindTemplateElement<Grid>(container, "RopeCardRoot") is not { } card
+                || card.IsMouseOver)
+            {
+                continue;
+            }
+
+            ApplyCardTilt(card, StaticTiltFor(card));
         }
     }
 
@@ -1147,7 +1247,17 @@ public partial class RopeWindow : Window
 
         if (_detaching)
         {
+            _pinPressActive = false;
             CompleteDetach();
+            e.Handled = true;
+            return;
+        }
+
+        if (_pinPressActive)
+        {
+            _pinPressActive = false;
+            CancelPendingSingleClick();
+            _pressedItem = null;
             e.Handled = true;
             return;
         }
@@ -1273,6 +1383,13 @@ public partial class RopeWindow : Window
         _detaching = false;
         _longPressTriggered = false;
         _doubleClickTriggered = false;
+        _pinPressActive = false;
+        if (_pressedPin is not null)
+        {
+            AnimateClothespin(_pressedPin, pressed: false);
+            _pressedPin = null;
+        }
+
         _pressedItem = null;
         DetachHint.Visibility = Visibility.Collapsed;
     }
@@ -1293,6 +1410,16 @@ public partial class RopeWindow : Window
 
         if (_pressedItem is null || _dragging)
         {
+            return;
+        }
+
+        if (_pinPressActive)
+        {
+            _pinPressActive = false;
+            _longPressTimer.Stop();
+            _holdHintTimer.Stop();
+            HideHoldHint();
+            BeginDetachDrag(current);
             return;
         }
 
@@ -1444,6 +1571,13 @@ public partial class RopeWindow : Window
         _detachTransform = null;
         _detaching = false;
         _dragging = false;
+        _pinPressActive = false;
+        if (_pressedPin is not null)
+        {
+            AnimateClothespin(_pressedPin, pressed: false);
+            _pressedPin = null;
+        }
+
         _pressedItem = null;
         _visibility.EndInteraction(DateTimeOffset.UtcNow);
 
@@ -1599,16 +1733,68 @@ public partial class RopeWindow : Window
 
     private void Clothespin_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (sender is not FrameworkElement { DataContext: RopeImageViewModel item })
+        if (sender is not FrameworkElement { DataContext: RopeImageViewModel item } pin)
         {
             return;
         }
 
-        var (screenX, screenY) = ScreenGeometry.GetCursorPosition();
-        DetachRequested?.Invoke(
-            this,
-            new RopeDetachRequest(item.Item.Image, screenX, screenY));
+        _pinPressActive = true;
+        _pressedPin = pin;
+        _pressedItem = item;
+        _pressPosition = e.GetPosition(this);
+        RopeList.SelectedItem = item;
+        Activate();
+        RopeList.Focus();
+        RopeList.CaptureMouse();
+        AnimateClothespin(pin, pressed: true);
         e.Handled = true;
+    }
+
+    private void Clothespin_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is FrameworkElement pin)
+        {
+            AnimateClothespin(pin, pressed: false);
+        }
+
+        if (!_pinPressActive)
+        {
+            return;
+        }
+
+        _pinPressActive = false;
+        _pressedPin = null;
+        if (!_detaching)
+        {
+            _pressedItem = null;
+        }
+
+        e.Handled = true;
+    }
+
+    private void AnimateClothespin(FrameworkElement pin, bool pressed)
+    {
+        var scale = pin.RenderTransform as ScaleTransform;
+        if (scale is null)
+        {
+            scale = new ScaleTransform(1, 1);
+            pin.RenderTransformOrigin = new Point(0.5, 0.5);
+            pin.RenderTransform = scale;
+        }
+
+        var target = pressed ? 0.93 : 1;
+        if (!ShouldAnimate)
+        {
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            scale.ScaleX = scale.ScaleY = target;
+            return;
+        }
+
+        var duration = TimeSpan.FromMilliseconds(120);
+        var easing = new CubicEase { EasingMode = EasingMode.EaseOut };
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(target, duration) { EasingFunction = easing });
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(target, duration) { EasingFunction = easing });
     }
 
     private void RopeImage_MouseRightButtonDown(object sender, MouseButtonEventArgs e)

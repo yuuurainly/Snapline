@@ -78,7 +78,7 @@
                            Stroke="{StaticResource RopeBrush}"
                            ShadowBrush="{StaticResource RopeShadowBrush}"
                            FiberBrush="{StaticResource RopeFiberBrush}"
-                           Sag="{StaticResource RopeSag}" />
+                           Sag="{StaticResource RopeLineSag}" />
 
         <Button x:Name="BasketButton"
                 Width="62"
@@ -188,9 +188,9 @@
             <ListBox.ItemsPanel>
                 <ItemsPanelTemplate>
                     <controls:RopeCardsPanel
-                                             Spacing="{StaticResource CardSpacing}"
-                                             VerticalSag="{StaticResource RopeSag}"
-                                             BaseTop="{StaticResource CardBaseTop}"
+                                             Spacing="{StaticResource RopeCardSpacing}"
+                                             VerticalSag="{StaticResource RopeLineSag}"
+                                             BaseTop="{StaticResource RopeCardBaseTop}"
                                              ClipToBounds="True"
                                              HorizontalAlignment="Center"
                                              Width="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType={x:Type ListBox}}}" />
@@ -214,7 +214,7 @@
                                         Background="{x:Null}"
                                         BorderBrush="Transparent"
                                         BorderThickness="1"
-                                        CornerRadius="{StaticResource CardCornerRadius}"
+                                        CornerRadius="{StaticResource RopeCardRadiusGeometry}"
                                         RenderTransformOrigin="0.5,0.5">
                                     <ContentPresenter />
                                 </Border>
@@ -246,19 +246,20 @@
                           Height="{Binding FrameHeight}"
                           RenderTransformOrigin="0.5,0.5"
                           MouseEnter="RopeCard_MouseEnter"
-                          MouseLeave="RopeCard_MouseLeave">
+                          MouseLeave="RopeCard_MouseLeave"
+                          Loaded="RopeCard_Loaded">
                         <Grid Width="{Binding DisplayWidth}"
                               Height="{Binding DisplayHeight}"
                               Margin="8,27,8,4">
                             <controls:RoundedImage Source="{Binding Thumbnail}"
                                                    Background="{StaticResource GlassFrameFillBrush}"
-                                                   CornerRadius="{StaticResource CardCornerRadius}"
+                                                   CornerRadius="{StaticResource RopeCardRadius}"
                                                    BorderBrush="{StaticResource GlassInnerBorderBrush}"
                                                    OuterBorderBrush="{StaticResource GlassOuterBorderBrush}"
-                                                   OuterBorderThickness="{StaticResource CardOuterBorderThickness}"
+                                                   OuterBorderThickness="{StaticResource RopeCardOuterBorder}"
                                                    OuterEdgeBrush="{StaticResource GlassOuterEdgeBrush}"
                                                    HighlightBrush="{StaticResource GlassHighlightBrush}"
-                                                   BorderThickness="{StaticResource CardHairlineThickness}"
+                                                   BorderThickness="{StaticResource RopeCardHairline}"
                                                    Stretch="Uniform"
                                                    MouseRightButtonDown="RopeImage_MouseRightButtonDown">
                                 <controls:RoundedImage.Style>
@@ -291,7 +292,7 @@
                                     Background="{StaticResource FloatingPillBrush}"
                                     BorderBrush="{StaticResource FloatingPillBorderBrush}"
                                     BorderThickness="1"
-                                    CornerRadius="{StaticResource HoldHintCornerRadius}"
+                                    CornerRadius="{StaticResource RopeHoldHintRadiusGeometry}"
                                     IsHitTestVisible="False"
                                     Opacity="0">
                                 <TextBlock x:Name="HoldHintText"
@@ -300,19 +301,20 @@
                                            Text="按住拖动可取下" />
                             </Border>
 
-                            <Path Width="{StaticResource CardShadowWidth}"
-                                  Height="{StaticResource CardShadowHeight}"
-                                  Margin="0,25,0,0"
+                            <Path Width="{StaticResource RopeShadowWidth}"
+                                  Height="{StaticResource RopeShadowHeight}"
+                                  Margin="0,0,0,-6"
                                   HorizontalAlignment="Center"
-                                  VerticalAlignment="Top"
-                                  Fill="#5A0B100E"
+                                  VerticalAlignment="Bottom"
+                                  Panel.ZIndex="-1"
+                                  Fill="#330B100E"
                                   Stretch="Fill"
                                   IsHitTestVisible="False"
                                   Data="M 0,3 C 7,0 19,0 26,3 C 19,5 7,5 0,3 Z" />
 
                             <Button x:Name="CardTrashButton"
-                                    Margin="1,0,0,0"
-                                    HorizontalAlignment="Left"
+                                    Margin="0,0,1,0"
+                                    HorizontalAlignment="Right"
                                     VerticalAlignment="Top"
                                     Tag="Delete"
                                     Style="{StaticResource GlassDeleteButtonStyle}"
@@ -321,15 +323,16 @@
                                     Click="DeleteButton_Click" />
                         </Grid>
 
-                        <Grid Width="{StaticResource ClothespinWidth}"
-                              Height="{StaticResource ClothespinHeight}"
+                        <Grid Width="{StaticResource RopePinWidth}"
+                              Height="{StaticResource RopePinHeight}"
                               HorizontalAlignment="Center"
                               VerticalAlignment="Top"
                               Background="Transparent"
                               Cursor="Hand"
                               Tag="Detach"
-                              ToolTip="取下图片"
-                              MouseLeftButtonDown="Clothespin_MouseLeftButtonDown">
+                              ToolTip="拖动取下图片"
+                              MouseLeftButtonDown="Clothespin_MouseLeftButtonDown"
+                              MouseLeftButtonUp="Clothespin_MouseLeftButtonUp">
                             <Grid Effect="{StaticResource FloatingControlShadow}">
                                 <Path Width="3"
                                       Height="8"
