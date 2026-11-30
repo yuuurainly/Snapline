@@ -77,8 +77,8 @@
 ## 5. 交付物
 
 - 源码：`upgrade/v2` 分支，HEAD `90b7295` + 本次验收提交。
-- 自包含发布：`artifacts/publish/win-x64-next/LiangTu.exe`（win-x64，自包含，无需安装 .NET）。
-- 桌面快捷方式 `晾图.lnk` 已指向该新构建。
+- 自包含发布：`D:\codex\LiangTuApp\LiangTu.exe`（win-x64，自包含，无需安装 .NET；2026-11-30 重新发布）。
+- 桌面快捷方式 `晾图.lnk` 已重建，指向 `D:\codex\LiangTuApp\LiangTu.exe`（工作目录同）。
 - 发布说明：`docs/release-notes.md`。
 - 升级/迁移文档：`docs/upgrade/*.md`（含 `p2-productization.md`、`dependency-license-audit.md`）。
 - 验收表：`docs/upgrade/acceptance-tests.md`（本轮补充 P2 行）。
@@ -93,3 +93,25 @@
 | 长按拖出贴图、贴图拖回挂绳完整手势 | 通过（拖出）/ 待验证（挂回） | 拖出已实机通过（见 §2）；贴图拖回绳子仍待人工验证 |
 | 文本剪贴板、自动更新、安装包 | 暂缓 | 见 `docs/upgrade/p2-productization.md` §4 的进入条件 |
 | 数字签名与安装器 | 未实现 | 需要证书与分发渠道 |
+
+
+## 7. UI 改版验收（阶段 6）
+
+| 项 | 结果 | 证据 |
+| --- | --- | --- |
+| 悬停 1.035 放大、静态倾斜回正、关闭按钮固定在右上角 | 通过 | `artifacts/stage6b/01-hover.png` |
+| 全局静态倾斜 ±2.5°（1.6–2.44°哈希取值、方向随机） | 通过 | `artifacts/stage3d/rest-crop.png` |
+| 木夹按下进入拖拽、松手在绳外生成贴图 | 通过 | `artifacts/stage3/pin-drag.png`（rope 3→2） |
+| 右键快捷面板：复制 / 打开文件 / 标注 / 贴到桌面 / 移入回收站 | 通过 | `artifacts/stage6b/menu-tall.png` |
+| 删除乐观移除 + 撤销恢复 | 通过 | `artifacts/stage6b/03-deleted.png`、`04-undone.png` |
+| 边缘渐隐（裁切 0–36 px 线性） | 通过（单测） | `RopeCardsPanelTests` 8 用例 |
+| 越界回弹（0→±7→0，70/180 ms） | 通过（代码路径 + 手动滚动） | `RopeWindow.PlayEdgeBounce` |
+| 三主题（玻璃/暖纸/夜间）保存后即时生效 | 通过 | `artifacts/phase5-theme/*.png` |
+| 自动化测试 | 通过 | `dotnet test` → Core 13 + App 39 = 52/52 |
+| 100% DPI 渲染 | 通过 | 本节全部截图 |
+| 200% DPI / 混合 DPI | 待验证 | 仅有单屏 100% 环境，无法实测 |
+
+说明：
+
+- 本阶段验收在 Release 构建（`src/LiangTu.App/bin/Release/net10.0-windows/LiangTu.dll`，`--ui-test` 与真实模式各跑一轮）上完成。
+- 截图脚本与数据目录保存在 `artifacts/stage6b/`（`LIANGTU_DATA_DIR` 隔离，不触碰真实图库）。
