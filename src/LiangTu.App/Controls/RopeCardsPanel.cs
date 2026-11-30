@@ -46,6 +46,14 @@ public sealed class RopeCardsPanel : Panel
             0d,
             FrameworkPropertyMetadataOptions.AffectsArrange));
 
+    /// <summary>卡片靠近可视区边缘时的淡出系数（1 = 完全可见，0 = 完全淡出）。</summary>
+    public static readonly DependencyProperty EdgeFadeProperty =
+        DependencyProperty.RegisterAttached(
+            "EdgeFade",
+            typeof(double),
+            typeof(RopeCardsPanel),
+            new FrameworkPropertyMetadata(1d));
+
     private static readonly DependencyPropertyKey MaxScrollPropertyKey =
         DependencyProperty.RegisterReadOnly(
             nameof(MaxScroll),
@@ -89,6 +97,31 @@ public sealed class RopeCardsPanel : Panel
     }
 
     public double MaxScroll => (double)GetValue(MaxScrollProperty);
+
+    public const double EdgeFadeWidth = 36d;
+
+    public static double GetEdgeFade(DependencyObject element) => (double)element.GetValue(EdgeFadeProperty);
+
+    public static void SetEdgeFade(DependencyObject element, double value) => element.SetValue(EdgeFadeProperty, value);
+
+    /// <summary>按卡片在可视区中的位置计算边缘淡出系数，便于单测。</summary>
+    public static double ComputeEdgeFade(double left, double width, double viewportWidth)
+    {
+        if (width <= 0 || viewportWidth <= 0)
+        {
+            return 1;
+        }
+
+        var right = left + width;
+        if (right <= 0 || left >= viewportWidth)
+        {
+            return 0;
+        }
+
+        var leftFactor = Math.Clamp((left + EdgeFadeWidth) / EdgeFadeWidth, 0, 1);
+        var rightFactor = Math.Clamp((viewportWidth - right + EdgeFadeWidth) / EdgeFadeWidth, 0, 1);
+        return Math.Clamp(Math.Min(leftFactor, rightFactor), 0, 1);
+    }
 
     protected override Size MeasureOverride(Size availableSize)
     {
@@ -178,6 +211,7 @@ public sealed class RopeCardsPanel : Panel
         }
 
         _previousPositions[child] = target;
+        SetEdgeFade(child, ComputeEdgeFade(x, child.DesiredSize.Width, finalSize.Width));
         child.Arrange(new Rect(target, child.DesiredSize));
     }
 }

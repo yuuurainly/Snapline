@@ -258,6 +258,7 @@
             <ListBox.ItemTemplate>
                 <DataTemplate>
                     <Grid x:Name="RopeCardRoot"
+              Opacity="{Binding Path=(controls:RopeCardsPanel.EdgeFade), RelativeSource={RelativeSource AncestorType={x:Type ListBoxItem}}}"
                           Width="{Binding FrameWidth}"
                           Height="{Binding FrameHeight}"
                           RenderTransformOrigin="0.5,0.5"

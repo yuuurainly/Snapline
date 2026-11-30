@@ -20,6 +20,11 @@ public partial class RopeWindow : Window
 {
     private const double ContentHeight = 204;
     private const string RopeDragFormat = "LiangTu.RopeItem";
+    private const double EntryStaggerMs = 45;
+    private static readonly TimeSpan EntryFlyDuration = TimeSpan.FromMilliseconds(420);
+    private static readonly TimeSpan EntrySwingDuration = TimeSpan.FromMilliseconds(720);
+    private static readonly TimeSpan ScrollAnimationDuration = TimeSpan.FromMilliseconds(180);
+    private static readonly TimeSpan EdgeBounceDuration = TimeSpan.FromMilliseconds(180);
     private readonly ImageLibraryService _library;
     private readonly SettingsService _settings;
     private readonly ClipboardService _clipboard;
@@ -68,6 +73,7 @@ public partial class RopeWindow : Window
     private readonly DispatcherTimer _deleteCommitTimer;
     private RopeImageViewModel? _pendingDelete;
     private RopeImageViewModel? _actionItem;
+    private readonly TranslateTransform _bounceTransform;
 
     public RopeWindow(
         ImageLibraryService library,
@@ -133,6 +139,8 @@ public partial class RopeWindow : Window
         };
         _deleteCommitTimer.Tick += DeleteCommitTimer_Tick;
         CardActionsPopup.Closed += (_, _) => ResumeAutoHide();
+        _bounceTransform = new TranslateTransform();
+        RopeList.RenderTransform = _bounceTransform;
 
         SourceInitialized += RopeWindow_SourceInitialized;
         Closed += RopeWindow_Closed;
@@ -897,7 +905,7 @@ public partial class RopeWindow : Window
             }
 
             _pendingHangImageIds.Remove(imageId);
-            var delay = TimeSpan.FromMilliseconds(animationIndex++ * 45);
+            var delay = TimeSpan.FromMilliseconds(animationIndex++ * EntryStaggerMs);
             container.Opacity = 0;
             container.IsHitTestVisible = false;
             var card = FindTemplateElement<Grid>(container, "RopeCardRoot");
@@ -908,7 +916,7 @@ public partial class RopeWindow : Window
                 fly = EnsureCardTranslate(card);
                 var swing = new DoubleAnimationUsingKeyFrames
                 {
-                    Duration = TimeSpan.FromMilliseconds(720),
+                    Duration = EntrySwingDuration,
                     BeginTime = delay,
                 };
                 swing.KeyFrames.Add(new EasingDoubleKeyFrame(
@@ -931,7 +939,7 @@ public partial class RopeWindow : Window
                 // 窗口只有 204px 高，跨屏幕飞行会被窗口边界裁掉；
                 // 因此从绳子上方（窗口内）飞入，使用稳定可靠的默认起点。
                 var startY = -Math.Clamp(card.ActualHeight + 24, 48, 110);
-                var flyDuration = TimeSpan.FromMilliseconds(420);
+                var flyDuration = EntryFlyDuration;
                 var flyY = new DoubleAnimationUsingKeyFrames
                 {
                     Duration = flyDuration,
@@ -1155,7 +1163,7 @@ public partial class RopeWindow : Window
 
         panel.BeginAnimation(
             RopeCardsPanel.ScrollOffsetProperty,
-            new DoubleAnimation(from, target, TimeSpan.FromMilliseconds(180))
+            new DoubleAnimation(from, target, ScrollAnimationDuration)
             {
                 EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
             });
@@ -1312,9 +1320,40 @@ public partial class RopeWindow : Window
             return;
         }
 
-        _scrollTarget = Math.Clamp(_scrollTarget - e.Delta, 0, maximumScroll);
+        var rawTarget = _scrollTarget - e.Delta;
+        if (rawTarget < 0 || rawTarget > maximumScroll)
+        {
+            PlayEdgeBounce(rawTarget < 0 ? 1 : -1);
+        }
+
+        _scrollTarget = Math.Clamp(rawTarget, 0, maximumScroll);
         AnimateScroll(_scrollTarget);
         e.Handled = true;
+    }
+
+    private void PlayEdgeBounce(int direction)
+    {
+        if (!ShouldAnimate)
+        {
+            return;
+        }
+
+        var bounce = new DoubleAnimationUsingKeyFrames
+        {
+            Duration = EdgeBounceDuration,
+        };
+        bounce.KeyFrames.Add(new EasingDoubleKeyFrame(
+            0,
+            KeyTime.FromTimeSpan(TimeSpan.Zero)));
+        bounce.KeyFrames.Add(new EasingDoubleKeyFrame(
+            7 * direction,
+            KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(70)),
+            new CubicEase { EasingMode = EasingMode.EaseOut }));
+        bounce.KeyFrames.Add(new EasingDoubleKeyFrame(
+            0,
+            KeyTime.FromTimeSpan(EdgeBounceDuration),
+            new CubicEase { EasingMode = EasingMode.EaseOut }));
+        _bounceTransform.BeginAnimation(TranslateTransform.XProperty, bounce);
     }
 
     private void HoldAutoHideForScrolling()
