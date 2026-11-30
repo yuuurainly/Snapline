@@ -9,15 +9,20 @@ public sealed class ToastService
 
     public void Show(string message)
     {
+        Show(message, null, null);
+    }
+
+    public void Show(string message, string? actionText, Action? action)
+    {
         var dispatcher = Application.Current.Dispatcher;
         if (!dispatcher.CheckAccess())
         {
-            dispatcher.Invoke(() => Show(message));
+            dispatcher.Invoke(() => Show(message, actionText, action));
             return;
         }
 
         _current?.Close();
-        _current = new ToastWindow(message);
+        _current = new ToastWindow(message, actionText, action);
         _current.Closed += (_, _) => _current = null;
         _current.Show();
     }

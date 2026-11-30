@@ -1,4 +1,5 @@
 ﻿using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -63,6 +64,10 @@ public partial class RopeWindow : Window
     private double _visibleTop;
     private double _hiddenTop;
     private HotZoneWindow? _hotZone;
+    private readonly UndoDeleteService _undoDelete = new();
+    private readonly DispatcherTimer _deleteCommitTimer;
+    private RopeImageViewModel? _pendingDelete;
+    private RopeImageViewModel? _actionItem;
 
     public RopeWindow(
         ImageLibraryService library,
@@ -122,6 +127,13 @@ public partial class RopeWindow : Window
         };
         _scrollInteractionTimer.Tick += ScrollInteractionTimer_Tick;
 
+        _deleteCommitTimer = new DispatcherTimer(DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromMilliseconds(4600),
+        };
+        _deleteCommitTimer.Tick += DeleteCommitTimer_Tick;
+        CardActionsPopup.Closed += (_, _) => ResumeAutoHide();
+
         SourceInitialized += RopeWindow_SourceInitialized;
         Closed += RopeWindow_Closed;
         Loaded += RopeWindow_Loaded;
@@ -137,6 +149,10 @@ public partial class RopeWindow : Window
     public event EventHandler<ImageAsset>? PreviewRequested;
 
     public event EventHandler<string>? ToastRequested;
+
+    public event EventHandler<ImageAsset>? PinRequested;
+
+    public event Action<string, Action>? UndoToastRequested;
 
     public event EventHandler? RegionScreenshotRequested;
 
@@ -1707,7 +1723,7 @@ public partial class RopeWindow : Window
         }
     }
 
-    private async void DeleteButton_Click(object sender, RoutedEventArgs e)
+    private void DeleteButton_Click(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.DataContext is not RopeImageViewModel item)
         {
@@ -1718,6 +1734,73 @@ public partial class RopeWindow : Window
         _longPressTimer.Stop();
         HideHoldHint();
         _pressedItem = null;
+        RequestDelete(item);
+    }
+
+    private async void RequestDelete(RopeImageViewModel item)
+    {
+        if (_undoDelete.PendingImageId is not null)
+        {
+            await CommitPendingDeleteAsync();
+        }
+
+        if (!_undoDelete.Begin(item.Item.Image.Id))
+        {
+            return;
+        }
+
+        _pendingDelete = item;
+        var imageId = item.Item.Image.Id;
+        for (var index = _visibleRopeItems.Count - 1; index >= 0; index--)
+        {
+            if (_visibleRopeItems[index].Id == imageId)
+            {
+                _visibleRopeItems.RemoveAt(index);
+            }
+        }
+
+        _allRopeViewModels = _allRopeViewModels
+            .Where(viewModel => viewModel.Id != imageId)
+            .ToList();
+        ApplyRopePresentation();
+
+        UndoToastRequested?.Invoke(
+            "已移入回收站",
+            () => UndoDelete(item.Item.Image.Id));
+
+        _deleteCommitTimer.Stop();
+        _deleteCommitTimer.Start();
+    }
+
+    private async void UndoDelete(Guid imageId)
+    {
+        if (!_undoDelete.TryUndo(imageId))
+        {
+            return;
+        }
+
+        _deleteCommitTimer.Stop();
+        _pendingDelete = null;
+        await RefreshAsync();
+        ToastRequested?.Invoke(this, "已恢复");
+    }
+
+    private async void DeleteCommitTimer_Tick(object? sender, EventArgs e)
+    {
+        await CommitPendingDeleteAsync();
+    }
+
+    private async Task CommitPendingDeleteAsync()
+    {
+        _deleteCommitTimer.Stop();
+        var imageId = _undoDelete.TakePending();
+        var item = _pendingDelete;
+        _pendingDelete = null;
+        if (imageId is null || item is null)
+        {
+            return;
+        }
+
         try
         {
             await _library.DeleteAssetsAsync([item.Item.Image]);
@@ -1726,9 +1809,8 @@ public partial class RopeWindow : Window
         catch (Exception ex)
         {
             ToastRequested?.Invoke(this, $"删除失败：{ex.Message}");
+            await RefreshAsync();
         }
-
-        e.Handled = true;
     }
 
     private void Clothespin_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -1797,7 +1879,7 @@ public partial class RopeWindow : Window
         scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(target, duration) { EasingFunction = easing });
     }
 
-    private void RopeImage_MouseRightButtonDown(object sender, MouseButtonEventArgs e)
+    private void RopeImage_MouseRightButtonUp(object sender, MouseButtonEventArgs e)
     {
         if (sender is FrameworkElement { DataContext: RopeImageViewModel item })
         {
@@ -1805,8 +1887,70 @@ public partial class RopeWindow : Window
             _longPressTimer.Stop();
             HideHoldHint();
             _pressedItem = null;
-            EditRequested?.Invoke(this, item.Item.Image);
+            ShowCardActions(item, e.GetPosition(RopeContent));
             e.Handled = true;
+        }
+    }
+
+    private void ShowCardActions(RopeImageViewModel item, Point position)
+    {
+        _actionItem = item;
+        CardActionsPopup.DataContext = item;
+        CardActionsPopup.IsOpen = false;
+
+        var monitor = ScreenGeometry.GetMonitorFromPoint(0, 0);
+        CardActionsPopup.HorizontalOffset = Math.Min(
+            position.X,
+            (monitor.Bounds.Width / monitor.Scale) - 176);
+        CardActionsPopup.VerticalOffset = Math.Min(
+            position.Y,
+            ContentHeight - 12);
+        CardActionsPopup.IsOpen = true;
+        PauseAutoHide();
+    }
+
+    private void CardAction_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: string action } || _actionItem is null)
+        {
+            return;
+        }
+
+        var item = _actionItem;
+        _actionItem = null;
+        CardActionsPopup.IsOpen = false;
+        switch (action)
+        {
+            case "copy":
+                CopyItem(item);
+                break;
+            case "open":
+                OpenOriginalFile(item);
+                break;
+            case "edit":
+                EditRequested?.Invoke(this, item.Item.Image);
+                break;
+            case "pin":
+                PinRequested?.Invoke(this, item.Item.Image);
+                break;
+            case "delete":
+                RequestDelete(item);
+                break;
+        }
+    }
+
+    private void OpenOriginalFile(RopeImageViewModel item)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(item.Item.Image.FilePath)
+            {
+                UseShellExecute = true,
+            });
+        }
+        catch (Exception ex)
+        {
+            ToastRequested?.Invoke(this, $"打开失败：{ex.Message}");
         }
     }
 

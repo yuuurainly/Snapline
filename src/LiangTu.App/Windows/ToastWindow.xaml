@@ -24,13 +24,21 @@
             </Grid.ColumnDefinitions>
             <Border Background="{StaticResource AccentBrush}"
                     CornerRadius="8,0,0,8" />
-            <TextBlock x:Name="MessageText"
-                       Grid.Column="1"
-                       Margin="14,11"
-                       Foreground="{StaticResource DarkTextBrush}"
-                       FontSize="12"
-                       LineHeight="18"
-                       TextWrapping="Wrap" />
+            <StackPanel Grid.Column="1" Margin="14,11">
+                <TextBlock x:Name="MessageText"
+                           Foreground="{StaticResource DarkTextBrush}"
+                           FontSize="12"
+                           LineHeight="18"
+                           TextWrapping="Wrap" />
+                <Button x:Name="ActionButton"
+                        Margin="0,8,0,0"
+                        Padding="10,4"
+                        HorizontalAlignment="Left"
+                        Style="{StaticResource DarkQuietButtonStyle}"
+                        Content="撤销"
+                        Visibility="Collapsed"
+                        Click="ActionButton_Click" />
+            </StackPanel>
         </Grid>
     </Border>
 </Window>

@@ -7,12 +7,22 @@ namespace LiangTu.App.Windows;
 public partial class ToastWindow : Window
 {
     private readonly DispatcherTimer _timer;
+    private readonly Action? _action;
 
-    public ToastWindow(string message)
+    public ToastWindow(string message, string? actionText = null, Action? action = null)
     {
         InitializeComponent();
         MessageText.Text = message;
-        _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.2) };
+        _action = action;
+
+        if (!string.IsNullOrWhiteSpace(actionText) && action is not null)
+        {
+            ActionButton.Content = actionText;
+            ActionButton.Visibility = Visibility.Visible;
+        }
+
+        var lifetime = _action is null ? 2.2 : 5.0;
+        _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(lifetime) };
         _timer.Tick += (_, _) =>
         {
             _timer.Stop();
@@ -28,5 +38,12 @@ public partial class ToastWindow : Window
         Left = (monitor.WorkArea.Right / monitor.Scale) - Width - 8;
         Top = (monitor.WorkArea.Bottom / monitor.Scale) - ActualHeight - 8;
         _timer.Start();
+    }
+
+    private void ActionButton_Click(object sender, RoutedEventArgs e)
+    {
+        _timer.Stop();
+        Close();
+        _action?.Invoke();
     }
 }

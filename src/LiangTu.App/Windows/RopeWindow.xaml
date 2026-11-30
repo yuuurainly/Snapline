@@ -62,6 +62,22 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <Style x:Key="CardActionButtonStyle"
+               TargetType="{x:Type Button}"
+               BasedOn="{StaticResource BaseButtonStyle}">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Foreground" Value="{StaticResource DarkTextBrush}" />
+            <Setter Property="Padding" Value="10,6" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{StaticResource DarkHoverBrush}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
     </Window.Resources>
 
     <Grid x:Name="RopeContent"
@@ -261,7 +277,7 @@
                                                    HighlightBrush="{StaticResource GlassHighlightBrush}"
                                                    BorderThickness="{StaticResource RopeCardHairline}"
                                                    Stretch="Uniform"
-                                                   MouseRightButtonDown="RopeImage_MouseRightButtonDown">
+                                                   MouseRightButtonUp="RopeImage_MouseRightButtonUp">
                                 <controls:RoundedImage.Style>
                                     <Style TargetType="{x:Type controls:RoundedImage}">
                                         <Setter Property="Effect" Value="{StaticResource RopeCardShadow}" />
@@ -449,5 +465,28 @@
                        FontSize="11"
                        Text="松开以钉到桌面" />
         </Border>
+
+        <Popup x:Name="CardActionsPopup"
+               AllowsTransparency="True"
+               Placement="Relative"
+               PlacementTarget="{Binding ElementName=RopeContent}"
+               StaysOpen="False"
+               IsOpen="False">
+            <Border Background="{StaticResource DarkSurfaceBrush}"
+                    BorderBrush="{StaticResource DarkBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="10"
+                    Effect="{StaticResource FloatingControlShadow}"
+                    Padding="6">
+                <StackPanel Width="132">
+                    <Button Tag="copy" Content="复制图片" Style="{StaticResource CardActionButtonStyle}" Click="CardAction_Click" />
+                    <Button Tag="open" Content="打开文件" Style="{StaticResource CardActionButtonStyle}" Click="CardAction_Click" />
+                    <Button Tag="edit" Content="标注" Style="{StaticResource CardActionButtonStyle}" Click="CardAction_Click" />
+                    <Button Tag="pin" Content="贴到桌面" Style="{StaticResource CardActionButtonStyle}" Click="CardAction_Click" />
+                    <Border Height="1" Margin="10,4" Background="{StaticResource DarkBorderBrush}" />
+                    <Button Tag="delete" Content="移入回收站" Style="{StaticResource CardActionButtonStyle}" Click="CardAction_Click" />
+                </StackPanel>
+            </Border>
+        </Popup>
     </Grid>
 </Window>

@@ -180,6 +180,8 @@ public partial class App : Application
         _rope.PreviewRequested += async (_, asset) => await OpenPreviewAsync(asset);
         _rope.DetachRequested += async (_, request) => await DetachImageAsync(request);
         _rope.ToastRequested += (_, message) => _toast.Show(message);
+        _rope.UndoToastRequested += (message, undo) => _toast.Show(message, "撤销", undo);
+        _rope.PinRequested += async (_, asset) => await _pinManager.PinAssetAsync(asset);
         _rope.RegionScreenshotRequested += async (_, _) => await CaptureRegionAsync();
         _rope.WindowScreenshotRequested += async (_, _) => await CaptureWindowAsync();
         _rope.PinClipboardRequested += async (_, _) => await PinClipboardAsync();
