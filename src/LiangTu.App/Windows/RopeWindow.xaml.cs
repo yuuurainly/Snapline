@@ -71,6 +71,8 @@ public partial class RopeWindow : Window
     private HotZoneWindow? _hotZone;
     private readonly UndoDeleteService _undoDelete = new();
     private readonly DispatcherTimer _deleteCommitTimer;
+    private readonly DispatcherTimer _missingFileTimer;
+    private DetachGhostWindow? _detachGhost;
     private RopeImageViewModel? _pendingDelete;
     private RopeImageViewModel? _actionItem;
     private readonly TranslateTransform _bounceTransform;
@@ -138,6 +140,12 @@ public partial class RopeWindow : Window
             Interval = TimeSpan.FromMilliseconds(4600),
         };
         _deleteCommitTimer.Tick += DeleteCommitTimer_Tick;
+
+        _missingFileTimer = new DispatcherTimer(DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromSeconds(15),
+        };
+        _missingFileTimer.Tick += MissingFileTimer_Tick;
         CardActionsPopup.Closed += (_, _) => ResumeAutoHide();
         _bounceTransform = new TranslateTransform();
         RopeList.RenderTransform = _bounceTransform;
@@ -150,6 +158,8 @@ public partial class RopeWindow : Window
         _library.RopeChanged += Library_RopeChanged;
         _clipboardMonitor.ClipboardChanged += ClipboardMonitor_ClipboardChanged;
         _hotkeys.Pressed += Hotkeys_Pressed;
+        Loaded += async (_, _) => await PruneMissingFilesAsync();
+        _missingFileTimer.Start();
     }
 
     public event EventHandler<ImageAsset>? EditRequested;
@@ -1447,6 +1457,18 @@ public partial class RopeWindow : Window
 
         _pressedItem = null;
         DetachHint.Visibility = Visibility.Collapsed;
+        CloseDetachGhost();
+    }
+
+    private void CloseDetachGhost()
+    {
+        if (_detachGhost is null)
+        {
+            return;
+        }
+
+        _detachGhost.Close();
+        _detachGhost = null;
     }
 
     private void RopeList_PreviewMouseMove(object sender, MouseEventArgs e)
@@ -1596,11 +1618,16 @@ public partial class RopeWindow : Window
 
         DetachHint.Visibility = Visibility.Visible;
         RopeList.CaptureMouse();
+        var dpi = VisualTreeHelper.GetDpi(this);
+        _detachGhost = new DetachGhostWindow(_pressedItem.Thumbnail, dpi.DpiScaleX, dpi.DpiScaleY);
+        _detachGhost.Show();
         UpdateDetachVisual(current);
     }
 
     private void UpdateDetachVisual(Point current)
     {
+        _detachGhost?.MoveTo(PointToScreen(current));
+
         if (_detachTransform is null)
         {
             return;
@@ -1616,6 +1643,7 @@ public partial class RopeWindow : Window
         var releasePoint = Mouse.GetPosition(RopeContent);
         RopeList.ReleaseMouseCapture();
         DetachHint.Visibility = Visibility.Collapsed;
+        CloseDetachGhost();
         if (_dragContainer is not null)
         {
             _dragContainer.RenderTransform = null;
@@ -1748,6 +1776,26 @@ public partial class RopeWindow : Window
         DropHint.Visibility = Visibility.Collapsed;
     }
 
+    private async void MissingFileTimer_Tick(object? sender, EventArgs e) =>
+        await PruneMissingFilesAsync();
+
+    private async Task PruneMissingFilesAsync()
+    {
+        if (_detaching || _dragging)
+        {
+            return;
+        }
+
+        var removed = await _library.PruneMissingAssetsAsync();
+        if (removed <= 0)
+        {
+            return;
+        }
+
+        await RefreshAsync();
+        ToastRequested?.Invoke(this, $"已移除 {removed} 张文件不存在的图片");
+    }
+
     private async void CopyItem(RopeImageViewModel item)
     {
         try
@@ -1755,6 +1803,11 @@ public partial class RopeWindow : Window
             var image = await _library.LoadFullImageAsync(item.Item.Image);
             _clipboard.CopyImage(image);
             ToastRequested?.Invoke(this, "已复制原图");
+        }
+        catch (FileNotFoundException)
+        {
+            await PruneMissingFilesAsync();
+            ToastRequested?.Invoke(this, "图片文件已被删除，已移除卡片");
         }
         catch (Exception ex)
         {
@@ -1844,6 +1897,11 @@ public partial class RopeWindow : Window
         {
             await _library.DeleteAssetsAsync([item.Item.Image]);
             ToastRequested?.Invoke(this, "已移入回收站");
+        }
+        catch (FileNotFoundException)
+        {
+            await PruneMissingFilesAsync();
+            ToastRequested?.Invoke(this, "图片文件已被删除，已移除卡片");
         }
         catch (Exception ex)
         {

@@ -434,6 +434,40 @@ public sealed class ImageRepository
         transaction.Commit();
     }
 
+    public int RemoveMissingAssets()
+    {
+        var missing = GetAssets()
+            .Where(asset => !File.Exists(asset.FilePath))
+            .Select(asset => asset.Id)
+            .ToList();
+        if (missing.Count == 0)
+        {
+            return 0;
+        }
+
+        using var connection = OpenConnection();
+        using var transaction = connection.BeginTransaction();
+        foreach (var imageId in missing)
+        {
+            foreach (var sql in new[]
+                     {
+                         "DELETE FROM rope_items WHERE image_id = $id;",
+                         "DELETE FROM trash_items WHERE image_id = $id;",
+                         "DELETE FROM image_assets WHERE id = $id;",
+                     })
+            {
+                using var command = connection.CreateCommand();
+                command.Transaction = transaction;
+                command.CommandText = sql;
+                command.Parameters.AddWithValue("$id", imageId.ToString("D"));
+                command.ExecuteNonQuery();
+            }
+        }
+
+        transaction.Commit();
+        return missing.Count;
+    }
+
     public int RemoveOrphanedRopeItems()
     {
         using var connection = OpenConnection();

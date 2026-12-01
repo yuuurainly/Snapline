@@ -225,31 +225,9 @@
                     <Setter Property="Template">
                         <Setter.Value>
                             <ControlTemplate TargetType="ListBoxItem">
-                                <Border x:Name="SelectionRing"
-                                        Padding="3"
-                                        Background="{x:Null}"
-                                        BorderBrush="Transparent"
-                                        BorderThickness="1"
-                                        CornerRadius="{StaticResource RopeCardRadiusGeometry}"
-                                        RenderTransformOrigin="0.5,0.5">
+                                <Border Padding="3" Background="{x:Null}">
                                     <ContentPresenter />
                                 </Border>
-                                <ControlTemplate.Triggers>
-                                    <Trigger Property="IsSelected" Value="True">
-                                        <Setter TargetName="SelectionRing"
-                                                Property="BorderBrush"
-                                                Value="{StaticResource GlassSelectionBrush}" />
-                                        <Setter TargetName="SelectionRing"
-                                                Property="RenderTransform">
-                                            <Setter.Value>
-                                                <TransformGroup>
-                                                    <ScaleTransform ScaleX="1.012" ScaleY="1.012" />
-                                                    <TranslateTransform Y="-2" />
-                                                </TransformGroup>
-                                            </Setter.Value>
-                                        </Setter>
-                                    </Trigger>
-                                </ControlTemplate.Triggers>
                             </ControlTemplate>
                         </Setter.Value>
                     </Setter>
@@ -267,7 +245,8 @@
                           Loaded="RopeCard_Loaded">
                         <Grid Width="{Binding DisplayWidth}"
                               Height="{Binding DisplayHeight}"
-                              Margin="8,27,8,4">
+                              Margin="8,27,8,4"
+                              ClipToBounds="True">
                             <controls:RoundedImage Source="{Binding Thumbnail}"
                                                    Background="{StaticResource GlassFrameFillBrush}"
                                                    CornerRadius="{StaticResource RopeCardRadius}"
@@ -277,7 +256,7 @@
                                                    OuterEdgeBrush="{StaticResource GlassOuterEdgeBrush}"
                                                    HighlightBrush="{StaticResource GlassHighlightBrush}"
                                                    BorderThickness="{StaticResource RopeCardHairline}"
-                                                   Stretch="Uniform"
+                                                   Stretch="UniformToFill"
                                                    MouseRightButtonUp="RopeImage_MouseRightButtonUp">
                                 <controls:RoundedImage.Style>
                                     <Style TargetType="{x:Type controls:RoundedImage}">

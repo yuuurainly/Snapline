@@ -422,6 +422,17 @@ public sealed class ImageLibraryService
     }
 
 
+    public Task<int> PruneMissingAssetsAsync() => Task.Run(() =>
+    {
+        var removed = _repository.RemoveMissingAssets();
+        if (removed > 0)
+        {
+            RopeChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        return removed;
+    });
+
     private ImageAsset ImportCore(BitmapSource image, ImageSourceType sourceType)
     {
         var contentHash = ImageCodec.ComputeContentHash(image);

@@ -29,12 +29,18 @@ public sealed record RopeImageViewModel(
         const double minimumWidth = 56;
         const double minimumHeight = 48;
 
-        var aspect = (double)Item.Image.PixelWidth / Item.Image.PixelHeight;
-        var scale = Math.Min(
-            maximumWidth / Item.Image.PixelWidth,
-            maximumHeight / Item.Image.PixelHeight);
-        var width = Item.Image.PixelWidth * scale;
-        var height = Item.Image.PixelHeight * scale;
+        var pixelWidth = Thumbnail is { PixelWidth: > 0 } ? Thumbnail.PixelWidth : Item.Image.PixelWidth;
+        var pixelHeight = Thumbnail is { PixelHeight: > 0 } ? Thumbnail.PixelHeight : Item.Image.PixelHeight;
+        if (pixelWidth <= 0 || pixelHeight <= 0)
+        {
+            pixelWidth = Math.Max(1, Item.Image.PixelWidth);
+            pixelHeight = Math.Max(1, Item.Image.PixelHeight);
+        }
+
+        var aspect = (double)pixelWidth / pixelHeight;
+        var scale = Math.Min(maximumWidth / pixelWidth, maximumHeight / pixelHeight);
+        var width = pixelWidth * scale;
+        var height = pixelHeight * scale;
 
         if (width < minimumWidth)
         {
