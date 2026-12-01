@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using LiangTu.App.Infrastructure;
 
 namespace LiangTu.App.Tests;
@@ -86,5 +86,18 @@ public sealed class SettingsServiceTests
         {
             Directory.Delete(root, recursive: true);
         }
+    }
+
+    [TestMethod]
+    [DataRow(0, 1)]
+    [DataRow(1, 1)]
+    [DataRow(5000, 3600)]
+    public void AutoHideSeconds_IsClampedToRange(int input, int expected)
+    {
+        var settings = new AppSettings { AutoHideSeconds = input };
+
+        settings.Normalize();
+
+        Assert.AreEqual(expected, settings.AutoHideSeconds);
     }
 }

@@ -1,4 +1,4 @@
-﻿namespace LiangTu.App.Infrastructure;
+namespace LiangTu.App.Infrastructure;
 
 public sealed class AppSettings
 {
@@ -29,7 +29,7 @@ public sealed class AppSettings
         ScreenshotsDirectory = string.IsNullOrWhiteSpace(ScreenshotsDirectory)
             ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Screenshots")
             : Environment.ExpandEnvironmentVariables(ScreenshotsDirectory.Trim());
-        AutoHideSeconds = Math.Clamp(AutoHideSeconds, 10, 3600);
+        AutoHideSeconds = Math.Clamp(AutoHideSeconds, 1, 3600);
         RegionHotkey = NormalizeHotkey(RegionHotkey, "Alt+S");
         WindowHotkey = NormalizeHotkey(WindowHotkey, "F1");
         PinHotkey = NormalizeHotkey(PinHotkey, "F3");

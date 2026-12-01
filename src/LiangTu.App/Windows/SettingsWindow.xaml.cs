@@ -1,4 +1,4 @@
-﻿using System.Windows;
+using System.Windows;
 using LiangTu.App.Infrastructure;
 using LiangTu.Core;
 
@@ -67,11 +67,11 @@ public partial class SettingsWindow : Window
 
     private void Save_Click(object sender, RoutedEventArgs e)
     {
-        if (!int.TryParse(AutoHideSecondsBox.Text, out var seconds) || seconds is < 10 or > 3600)
+        if (!int.TryParse(AutoHideSecondsBox.Text, out var seconds) || seconds is < 1 or > 3600)
         {
             System.Windows.MessageBox.Show(
                 this,
-                "自动隐藏秒数应在 10 到 3600 之间。",
+                "自动隐藏秒数应在 1 到 3600 之间。",
                 "设置",
                 MessageBoxButton.OK,
                 MessageBoxImage.Information);
