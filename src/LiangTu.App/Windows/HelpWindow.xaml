@@ -82,9 +82,9 @@
                     <StackPanel>
                         <TextBlock Style="{StaticResource SectionTitleStyle}" Text="绳与卡片" />
                         <TextBlock Margin="0,8,0,0" Style="{StaticResource CaptionStyle}" TextWrapping="Wrap"
-                                   Text="单击卡片复制原图，双击打开预览，长按 420 ms 松开进入标注，按住拖动可以把卡片取下或调整顺序。" />
+                                   Text="单击卡片复制原图，双击打开预览，长按 420 ms 松开进入标注；按住木夹或长按卡片拖到绳外可取下为桌面贴图（原卡位保留占位），右键弹出横向快捷图标栏（支持预览、标注、复制、另存为、打开文件位置、取下等）。" />
                         <TextBlock Margin="0,6,0,0" Style="{StaticResource CaptionStyle}" TextWrapping="Wrap"
-                                   Text="图片多了以后，滚轮在绳子上左右滚动；最新的一张始终在最右边，新图到达时会自动滚过去。" />
+                                   Text="图片多了以后，滚轮在绳子上左右滚动；最新的一张始终在最右边，截图确认后会沿弧线飞入最右端并弹性落位。" />
                         <TextBlock Margin="0,6,0,0" Style="{StaticResource CaptionStyle}" TextWrapping="Wrap"
                                    Text="绳子会在空闲一段时间后自动收起，鼠标移到顶部会重新出现；滚动和悬停期间不会自动收起。" />
                     </StackPanel>
@@ -92,11 +92,11 @@
 
                 <Border Margin="0,12,0,0" Style="{StaticResource SettingsCardStyle}">
                     <StackPanel>
-                        <TextBlock Style="{StaticResource SectionTitleStyle}" Text="图片篮子与回收站" />
+                        <TextBlock Style="{StaticResource SectionTitleStyle}" Text="图片架子、桌面贴图与回收站" />
                         <TextBlock Margin="0,8,0,0" Style="{StaticResource CaptionStyle}" TextWrapping="Wrap"
-                                   Text="托盘菜单可以打开图片篮子，支持多选、批量挂上绳子或取下。移入回收站的图片保留 30 天，可以随时恢复。" />
+                                   Text="点击绳右侧小篮子或托盘菜单可打开图片架子：悬停卡片左上角可勾选多张图片，批量挂回晾衣绳、放入架子或移入回收站。回收站图片默认保留 30 天，可随时恢复。" />
                         <TextBlock Margin="0,6,0,0" Style="{StaticResource CaptionStyle}" TextWrapping="Wrap"
-                                   Text="按住桌面贴图拖动可以移动位置，拖动边缘可以缩放，Ctrl + 滚轮调整不透明度，右键可以重新挂回绳子。" />
+                                   Text="桌面贴图自动摆正并紧贴原图比例：按住拖动位置，拖右下角隐形热区等比缩放，Ctrl + 滚轮调整不透明度；悬停桌面卡片点击顶部圆形归位按钮即可精准飞回晾衣绳原卡位。" />
                     </StackPanel>
                 </Border>
 
