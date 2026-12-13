@@ -318,6 +318,17 @@ public sealed class ImageLibraryServiceTests
     }
 
     [TestMethod]
+    public void PinWindow_ComputeTightWindowSize_PreservesWideLandscapeAspectWithoutDeadWhitespace()
+    {
+        var (windowWidth, windowHeight) = LiangTu.App.Windows.PinWindow.ComputeTightWindowSize(1200, 300);
+        var photoWidth = windowWidth - LiangTu.App.Windows.PinWindow.FrameChromeSize;
+        var photoHeight = windowHeight - LiangTu.App.Windows.PinWindow.FrameChromeSize;
+
+        Assert.IsTrue(photoWidth > 0 && photoHeight > 0);
+        Assert.AreEqual(4.0, photoWidth / photoHeight, 0.08);
+    }
+
+    [TestMethod]
     public async Task IntegrityCheck_FlagsMissingFiles_AndDropsOrphanedRopeRows()
     {
         await WithLibraryAsync(async (library, imageDirectory) =>
@@ -363,6 +374,48 @@ public sealed class ImageLibraryServiceTests
             var report = await library.VerifyIntegrityAsync();
 
             Assert.IsFalse(report.HasIssues);
+        });
+    }
+
+    [TestMethod]
+    public async Task Detach_BasketUnmount_AndTrashDelete_AreStrictlyIsolated()
+    {
+        await WithLibraryAsync(async (library, _) =>
+        {
+            var first = await library.ImportBitmapAsync(CreateBitmap(50, 40, Colors.Coral), ImageSourceType.Screenshot);
+            var second = await library.ImportBitmapAsync(CreateBitmap(52, 40, Colors.CornflowerBlue), ImageSourceType.Screenshot);
+            var third = await library.ImportBitmapAsync(CreateBitmap(54, 40, Colors.SeaGreen), ImageSourceType.Screenshot);
+
+            var initialRope = await library.GetRopeItemsAsync();
+            var secondSlotId = initialRope[1].Id;
+            var pinId = Guid.NewGuid();
+
+            // 1. 桌面取下：不从 rope_items 删除，仍视为挂载位保留，不进入待挂篮子，也不进回收站
+            Assert.IsTrue(await library.DetachFromRopeAsync(second.Id, pinId));
+            var afterDetach = await library.GetRopeItemsAsync();
+            Assert.HasCount(3, afterDetach);
+            Assert.IsTrue(afterDetach[1].IsDetached);
+            Assert.AreEqual(secondSlotId, afterDetach[1].Id);
+            var entriesAfterDetach = await library.GetLibraryEntriesAsync();
+            Assert.IsTrue(entriesAfterDetach.Single(e => e.Asset.Id == second.Id).IsOnRope);
+            Assert.IsEmpty(await library.GetTrashItemsAsync());
+
+            // 2. 取下期间将第一张放入收纳篮（待挂），第三张移入回收站
+            await library.UnmountAssetsAsync([first.Id]);
+            await library.DeleteAssetsAsync([third]);
+
+            // 3. 原位返回：second 仍在原 ropeItemId，不产生重复，first 在待挂篮子，third 在回收站
+            Assert.IsTrue(await library.ReattachToRopeAsync(second.Id));
+            var afterReturn = await library.GetRopeItemsAsync();
+            Assert.HasCount(1, afterReturn);
+            Assert.AreEqual(secondSlotId, afterReturn[0].Id);
+            Assert.IsFalse(afterReturn[0].IsDetached);
+
+            var entriesAfterReturn = await library.GetLibraryEntriesAsync();
+            Assert.HasCount(2, entriesAfterReturn);
+            Assert.IsFalse(entriesAfterReturn.Single(e => e.Asset.Id == first.Id).IsOnRope);
+            Assert.IsTrue(entriesAfterReturn.Single(e => e.Asset.Id == second.Id).IsOnRope);
+            Assert.HasCount(1, await library.GetTrashItemsAsync());
         });
     }
 

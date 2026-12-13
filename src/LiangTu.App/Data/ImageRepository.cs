@@ -5,7 +5,7 @@ namespace LiangTu.App.Data;
 
 public sealed class ImageRepository
 {
-    public const int CurrentSchemaVersion = 3;
+    public const int CurrentSchemaVersion = 4;
 
     private readonly string _databasePath;
     private readonly string _connectionString;
@@ -50,6 +50,12 @@ public sealed class ImageRepository
             version = 3;
         }
 
+        if (version == 3)
+        {
+            Execute(connection, transaction, MigrateVersionThreeSql);
+            version = 4;
+        }
+
         if (version != CurrentSchemaVersion)
         {
             throw new InvalidOperationException($"数据库迁移未达到预期版本 {CurrentSchemaVersion}。");
@@ -80,7 +86,8 @@ public sealed class ImageRepository
                 id TEXT PRIMARY KEY,
                 image_id TEXT NOT NULL UNIQUE REFERENCES image_assets(id) ON DELETE CASCADE,
                 sort_position INTEGER NOT NULL,
-                added_at INTEGER NOT NULL
+                added_at INTEGER NOT NULL,
+                detached_pin_id TEXT NULL
             );
 
             CREATE INDEX IF NOT EXISTS ix_rope_items_sort ON rope_items(sort_position);
@@ -116,7 +123,7 @@ public sealed class ImageRepository
                 result TEXT NOT NULL
             );
 
-            PRAGMA user_version = 3;
+            PRAGMA user_version = 4;
             """;
 
     private const string MigrateVersionOneSql =
@@ -205,6 +212,14 @@ public sealed class ImageRepository
             );
 
             PRAGMA user_version = 3;
+            """;
+
+    private const string MigrateVersionThreeSql =
+        """
+            ALTER TABLE rope_items
+            ADD COLUMN detached_pin_id TEXT NULL;
+
+            PRAGMA user_version = 4;
             """;
 
     public ImageAsset? FindByHash(string contentHash)
@@ -321,7 +336,7 @@ public sealed class ImageRepository
         using var connection = OpenConnection();
         using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT r.id, r.sort_position, r.added_at,
+            SELECT r.id, r.sort_position, r.added_at, r.detached_pin_id,
                    a.id, a.file_path, a.content_hash, a.created_at, a.modified_at,
                    a.pixel_width, a.pixel_height, a.source_type, a.is_managed
             FROM rope_items r
@@ -334,12 +349,14 @@ public sealed class ImageRepository
         using var reader = command.ExecuteReader();
         while (reader.Read())
         {
-            var asset = ReadAsset(reader, 3);
+            var detachedPinId = reader.IsDBNull(3) ? (Guid?)null : Guid.Parse(reader.GetString(3));
+            var asset = ReadAsset(reader, 4);
             result.Add(new RopeItem(
                 Guid.Parse(reader.GetString(0)),
                 asset,
                 reader.GetInt32(1),
-                DateTimeOffset.FromUnixTimeMilliseconds(reader.GetInt64(2))));
+                DateTimeOffset.FromUnixTimeMilliseconds(reader.GetInt64(2)),
+                detachedPinId));
         }
 
         return result;
@@ -475,6 +492,46 @@ public sealed class ImageRepository
         command.CommandText = """
             DELETE FROM rope_items
             WHERE image_id NOT IN (SELECT id FROM image_assets);
+            """;
+        return command.ExecuteNonQuery();
+    }
+
+    public bool DetachRopeItem(Guid imageId, Guid pinId)
+    {
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE rope_items
+            SET detached_pin_id = $pinId
+            WHERE image_id = $imageId;
+            """;
+        command.Parameters.AddWithValue("$pinId", pinId.ToString("D"));
+        command.Parameters.AddWithValue("$imageId", imageId.ToString("D"));
+        return command.ExecuteNonQuery() > 0;
+    }
+
+    public bool ReattachRopeItem(Guid imageId)
+    {
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE rope_items
+            SET detached_pin_id = NULL
+            WHERE image_id = $imageId AND detached_pin_id IS NOT NULL;
+            """;
+        command.Parameters.AddWithValue("$imageId", imageId.ToString("D"));
+        return command.ExecuteNonQuery() > 0;
+    }
+
+    public int ClearDanglingDetachments()
+    {
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE rope_items
+            SET detached_pin_id = NULL
+            WHERE detached_pin_id IS NOT NULL
+              AND detached_pin_id NOT IN (SELECT id FROM pin_instances);
             """;
         return command.ExecuteNonQuery();
     }

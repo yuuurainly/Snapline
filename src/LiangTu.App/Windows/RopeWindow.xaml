@@ -62,22 +62,6 @@
                 </Setter.Value>
             </Setter>
         </Style>
-        <Style x:Key="CardActionButtonStyle"
-               TargetType="{x:Type Button}"
-               BasedOn="{StaticResource BaseButtonStyle}">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Foreground" Value="{StaticResource DarkTextBrush}" />
-            <Setter Property="Padding" Value="10,6" />
-            <Setter Property="HorizontalContentAlignment" Value="Left" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="{StaticResource DarkHoverBrush}" />
-                </Trigger>
-            </Style.Triggers>
-        </Style>
-
     </Window.Resources>
 
     <Grid x:Name="RopeContent"
@@ -214,19 +198,19 @@
             </ListBox.ItemsPanel>
             <ListBox.ItemContainerStyle>
                 <Style TargetType="ListBoxItem">
-                    <Setter Property="Margin" Value="0,0,4,0" />
+                    <Setter Property="Margin" Value="0" />
                     <Setter Property="Padding" Value="0" />
                     <Setter Property="Background" Value="{x:Null}" />
                     <Setter Property="BorderThickness" Value="0" />
-                    <Setter Property="HorizontalContentAlignment" Value="Left" />
+                    <Setter Property="HorizontalContentAlignment" Value="Center" />
                     <Setter Property="VerticalContentAlignment" Value="Top" />
                     <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-                    <Setter Property="RenderTransformOrigin" Value="0.5,0.5" />
+                    <Setter Property="RenderTransformOrigin" Value="0.5,0.08" />
                     <Setter Property="Template">
                         <Setter.Value>
                             <ControlTemplate TargetType="ListBoxItem">
-                                <Border Padding="3" Background="{x:Null}">
-                                    <ContentPresenter />
+                                <Border Padding="2,3,2,3" Background="{x:Null}">
+                                    <ContentPresenter HorizontalAlignment="Center" />
                                 </Border>
                             </ControlTemplate>
                         </Setter.Value>
@@ -239,11 +223,29 @@
               Opacity="{Binding Path=(controls:RopeCardsPanel.EdgeFade), RelativeSource={RelativeSource AncestorType={x:Type ListBoxItem}}}"
                           Width="{Binding FrameWidth}"
                           Height="{Binding FrameHeight}"
-                          RenderTransformOrigin="0.5,0.5"
+                          RenderTransformOrigin="0.5,0.10"
                           MouseEnter="RopeCard_MouseEnter"
                           MouseLeave="RopeCard_MouseLeave"
                           Loaded="RopeCard_Loaded">
-                        <Grid Width="{Binding DisplayWidth}"
+                        <Border x:Name="DetachedSlotPlaceholder"
+                                Width="{Binding DisplayWidth}"
+                                Height="{Binding DisplayHeight}"
+                                Margin="8,27,8,4"
+                                Background="#20FFFFFF"
+                                BorderBrush="#68E8ECE9"
+                                BorderThickness="1.2"
+                                CornerRadius="{StaticResource RopeCardRadiusGeometry}"
+                                Visibility="Collapsed"
+                                IsHitTestVisible="False">
+                            <TextBlock HorizontalAlignment="Center"
+                                       VerticalAlignment="Center"
+                                       Foreground="#A6EAEFEA"
+                                       FontSize="10"
+                                       Text="已取下" />
+                        </Border>
+
+                        <Grid x:Name="RopePhotoHost"
+                              Width="{Binding DisplayWidth}"
                               Height="{Binding DisplayHeight}"
                               Margin="8,27,8,4"
                               ClipToBounds="True">
@@ -319,7 +321,8 @@
                                     Click="DeleteButton_Click" />
                         </Grid>
 
-                        <Grid Width="{StaticResource RopePinWidth}"
+                        <Grid x:Name="CardClothespin"
+                              Width="{StaticResource RopePinWidth}"
                               Height="{StaticResource RopePinHeight}"
                               HorizontalAlignment="Center"
                               VerticalAlignment="Top"
@@ -329,7 +332,22 @@
                               ToolTip="拖动取下图片"
                               MouseLeftButtonDown="Clothespin_MouseLeftButtonDown"
                               MouseLeftButtonUp="Clothespin_MouseLeftButtonUp">
-                            <Grid Effect="{StaticResource FloatingControlShadow}">
+                            <!-- 木夹与卡片顶边接触面压痕阴影，增强立体夹持层次 -->
+                            <Ellipse Width="17"
+                                     Height="5"
+                                     Margin="0,25.5,0,0"
+                                     HorizontalAlignment="Center"
+                                     VerticalAlignment="Top"
+                                     Fill="#3D0E1412"
+                                     IsHitTestVisible="False" />
+                            <Grid>
+                                <Grid.Effect>
+                                    <DropShadowEffect BlurRadius="8"
+                                                      Direction="270"
+                                                      ShadowDepth="2.5"
+                                                      Opacity="0.24"
+                                                      Color="#121815" />
+                                </Grid.Effect>
                                 <Path Width="3"
                                       Height="8"
                                       Margin="0,0,0,1"
@@ -392,6 +410,14 @@
                             </Grid>
                         </Grid>
                     </Grid>
+                    <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding IsDetached}" Value="True">
+                            <Setter TargetName="RopePhotoHost" Property="Visibility" Value="Collapsed" />
+                            <Setter TargetName="DetachedSlotPlaceholder" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="CardClothespin" Property="Opacity" Value="0.58" />
+                            <Setter TargetName="CardClothespin" Property="IsHitTestVisible" Value="False" />
+                        </DataTrigger>
+                    </DataTemplate.Triggers>
                 </DataTemplate>
             </ListBox.ItemTemplate>
         </ListBox>
@@ -445,28 +471,5 @@
                        FontSize="11"
                        Text="松开以钉到桌面" />
         </Border>
-
-        <Popup x:Name="CardActionsPopup"
-               AllowsTransparency="True"
-               Placement="Relative"
-               PlacementTarget="{Binding ElementName=RopeContent}"
-               StaysOpen="False"
-               IsOpen="False">
-            <Border Background="{StaticResource DarkSurfaceBrush}"
-                    BorderBrush="{StaticResource DarkBorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="10"
-                    Effect="{StaticResource FloatingControlShadow}"
-                    Padding="6">
-                <StackPanel Width="132">
-                    <Button Tag="copy" Content="复制图片" Style="{StaticResource CardActionButtonStyle}" Click="CardAction_Click" />
-                    <Button Tag="open" Content="打开文件" Style="{StaticResource CardActionButtonStyle}" Click="CardAction_Click" />
-                    <Button Tag="edit" Content="标注" Style="{StaticResource CardActionButtonStyle}" Click="CardAction_Click" />
-                    <Button Tag="pin" Content="贴到桌面" Style="{StaticResource CardActionButtonStyle}" Click="CardAction_Click" />
-                    <Border Height="1" Margin="10,4" Background="{StaticResource DarkBorderBrush}" />
-                    <Button Tag="delete" Content="移入回收站" Style="{StaticResource CardActionButtonStyle}" Click="CardAction_Click" />
-                </StackPanel>
-            </Border>
-        </Popup>
     </Grid>
 </Window>

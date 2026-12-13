@@ -73,9 +73,15 @@ public partial class RopeWindow : Window
     private readonly DispatcherTimer _deleteCommitTimer;
     private readonly DispatcherTimer _missingFileTimer;
     private DetachGhostWindow? _detachGhost;
+    private const int MaxConcurrentCaptureFlights = 3;
     private RopeImageViewModel? _pendingDelete;
+    private readonly HashSet<Guid> _deletingInFlightIds = [];
     private RopeImageViewModel? _actionItem;
+    private CardActionDockWindow? _actionDock;
     private readonly TranslateTransform _bounceTransform;
+    private readonly HashSet<Guid> _returningFlightImageIds = [];
+    private readonly Dictionary<Guid, PendingCaptureFlight> _pendingCaptureFlights = [];
+    private int _activeCaptureFlightCount;
 
     public RopeWindow(
         ImageLibraryService library,
@@ -146,7 +152,6 @@ public partial class RopeWindow : Window
             Interval = TimeSpan.FromSeconds(15),
         };
         _missingFileTimer.Tick += MissingFileTimer_Tick;
-        CardActionsPopup.Closed += (_, _) => ResumeAutoHide();
         _bounceTransform = new TranslateTransform();
         RopeList.RenderTransform = _bounceTransform;
 
@@ -200,6 +205,7 @@ public partial class RopeWindow : Window
 
     public void HideImmediately()
     {
+        CloseCardActionsDock(immediate: true);
         EndScrollInteraction();
         _visibility.HideImmediately();
         _hideTimer.Stop();
@@ -277,12 +283,15 @@ public partial class RopeWindow : Window
         _refreshInProgress = true;
         try
         {
+            var pendingHiddenId = _undoDelete.PendingImageId;
             var items = (await _library.GetRopeItemsAsync())
+                .Where(item => item.Image.Id != pendingHiddenId && !_deletingInFlightIds.Contains(item.Image.Id))
                 .OrderBy(item => item.SortPosition)
                 .ToList();
             var newImageIds = _hasLoadedRope
                 ? items
-                    .Where(item => !_knownRopeImageIds.Contains(item.Image.Id))
+                    .Where(item => !_knownRopeImageIds.Contains(item.Image.Id)
+                                   && !_returningFlightImageIds.Contains(item.Image.Id))
                     .Select(item => item.Image.Id)
                     .ToList()
                 : [];
@@ -415,6 +424,12 @@ public partial class RopeWindow : Window
 
     private void RopeWindow_Closed(object? sender, EventArgs e)
     {
+        if (_undoDelete.PendingImageId is not null)
+        {
+            _ = CommitPendingDeleteAsync(silentToast: true);
+        }
+
+        CloseCardActionsDock(immediate: true);
         if (_hotZone is not null)
         {
             _hotZone.RevealRequested -= HotZone_RevealRequested;
@@ -506,6 +521,16 @@ public partial class RopeWindow : Window
     private void RopeCard_MouseEnter(object sender, MouseEventArgs e)
     {
         BeginHoverInteraction();
+        if (sender is Grid { DataContext: RopeImageViewModel hovered } && _actionItem?.Id == hovered.Id)
+        {
+            _actionDock?.NotifySourceCardMouseEnter();
+        }
+
+        if (sender is Grid { DataContext: RopeImageViewModel { IsDetached: true } })
+        {
+            return;
+        }
+
         SetCardTrashVisibility(sender, visible: true);
         AnimateCardHover(sender, enlarged: true);
         if (sender is Grid card)
@@ -516,6 +541,17 @@ public partial class RopeWindow : Window
 
     private void RopeCard_MouseLeave(object sender, MouseEventArgs e)
     {
+        if (sender is Grid { DataContext: RopeImageViewModel leaving } && _actionItem?.Id == leaving.Id)
+        {
+            _actionDock?.NotifySourceCardMouseLeave();
+        }
+
+        if (sender is Grid { DataContext: RopeImageViewModel { IsDetached: true } })
+        {
+            EndHoverInteraction();
+            return;
+        }
+
         SetCardTrashVisibility(sender, visible: false);
         AnimateCardHover(sender, enlarged: false);
         if (sender is Grid card)
@@ -557,12 +593,14 @@ public partial class RopeWindow : Window
 
     private static double StaticTiltFor(FrameworkElement card)
     {
-        if (card.DataContext is not RopeImageViewModel viewModel)
-        {
-            return 0;
-        }
+        return card.DataContext is RopeImageViewModel viewModel
+            ? StaticTiltForId(viewModel.Id)
+            : 0;
+    }
 
-        var bytes = viewModel.Id.ToByteArray();
+    private static double StaticTiltForId(Guid id)
+    {
+        var bytes = id.ToByteArray();
         uint hash = 2166136261;
         foreach (var b in bytes)
         {
@@ -827,6 +865,7 @@ public partial class RopeWindow : Window
 
     private void PlayReturnAnimation()
     {
+        CloseCardActionsDock(immediate: true);
         var startTop = StopTopAnimation(preserveCurrent: true);
         Top = startTop;
         IsHitTestVisible = false;
@@ -893,6 +932,7 @@ public partial class RopeWindow : Window
         if (!ShouldAnimate)
         {
             _pendingHangImageIds.Clear();
+            _pendingCaptureFlights.Clear();
             return;
         }
 
@@ -909,12 +949,20 @@ public partial class RopeWindow : Window
                 if (item is null)
                 {
                     _pendingHangImageIds.Remove(imageId);
+                    _pendingCaptureFlights.Remove(imageId);
                 }
 
                 continue;
             }
 
             _pendingHangImageIds.Remove(imageId);
+            if (_pendingCaptureFlights.Remove(imageId, out var flightSpec)
+                && _activeCaptureFlightCount < MaxConcurrentCaptureFlights)
+            {
+                LaunchCaptureScreenFlight(item, container, flightSpec);
+                continue;
+            }
+
             var delay = TimeSpan.FromMilliseconds(animationIndex++ * EntryStaggerMs);
             container.Opacity = 0;
             container.IsHitTestVisible = false;
@@ -922,32 +970,11 @@ public partial class RopeWindow : Window
             TranslateTransform? fly = null;
             if (card is not null)
             {
+                var restingTilt = StaticTiltFor(card);
                 var (scale, rotation) = EnsureCardVisualTransform(card);
                 fly = EnsureCardTranslate(card);
-                var swing = new DoubleAnimationUsingKeyFrames
-                {
-                    Duration = EntrySwingDuration,
-                    BeginTime = delay,
-                };
-                swing.KeyFrames.Add(new EasingDoubleKeyFrame(
-                    -2.8,
-                    KeyTime.FromTimeSpan(TimeSpan.Zero)));
-                swing.KeyFrames.Add(new EasingDoubleKeyFrame(
-                    1.25,
-                    KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(320)),
-                    new CubicEase { EasingMode = EasingMode.EaseOut }));
-                swing.KeyFrames.Add(new EasingDoubleKeyFrame(
-                    -0.35,
-                    KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(540)),
-                    new CubicEase { EasingMode = EasingMode.EaseInOut }));
-                swing.KeyFrames.Add(new EasingDoubleKeyFrame(
-                    0,
-                    KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(720)),
-                    new CubicEase { EasingMode = EasingMode.EaseOut }));
-                rotation.BeginAnimation(RotateTransform.AngleProperty, swing);
 
-                // 窗口只有 204px 高，跨屏幕飞行会被窗口边界裁掉；
-                // 因此从绳子上方（窗口内）飞入，使用稳定可靠的默认起点。
+                // 剪贴板/导入等无选区来源：在绳子窗口内快速垂落并以同一套阻尼曲线回稳到静态倾角，无跳变。
                 var startY = -Math.Clamp(card.ActualHeight + 24, 48, 110);
                 var flyDuration = EntryFlyDuration;
                 var flyY = new DoubleAnimationUsingKeyFrames
@@ -958,9 +985,13 @@ public partial class RopeWindow : Window
                 };
                 flyY.KeyFrames.Add(new EasingDoubleKeyFrame(startY, KeyTime.FromTimeSpan(TimeSpan.Zero)));
                 flyY.KeyFrames.Add(new EasingDoubleKeyFrame(
-                    startY * 0.12,
-                    KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(300)),
+                    3.6,
+                    KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(270)),
                     new CubicEase { EasingMode = EasingMode.EaseOut }));
+                flyY.KeyFrames.Add(new EasingDoubleKeyFrame(
+                    -1.2,
+                    KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(355)),
+                    new CubicEase { EasingMode = EasingMode.EaseInOut }));
                 flyY.KeyFrames.Add(new EasingDoubleKeyFrame(
                     0,
                     KeyTime.FromTimeSpan(flyDuration),
@@ -969,14 +1000,35 @@ public partial class RopeWindow : Window
                 flyY.Completed += (_, _) =>
                 {
                     container.IsHitTestVisible = true;
-                    ApplyCardTilt(card, StaticTiltFor(card));
+                    ApplyCardTilt(card, restingTilt);
                 };
                 RestoreHitTestAfterDelay(container, delay + flyDuration + TimeSpan.FromMilliseconds(80));
+
+                var sign = restingTilt >= 0 ? 1 : -1;
+                var swing = new DoubleAnimationUsingKeyFrames
+                {
+                    Duration = TimeSpan.FromMilliseconds(560),
+                    BeginTime = delay,
+                };
+                swing.KeyFrames.Add(new EasingDoubleKeyFrame(restingTilt - (sign * 3.2), KeyTime.FromTimeSpan(TimeSpan.Zero)));
+                swing.KeyFrames.Add(new EasingDoubleKeyFrame(
+                    restingTilt + (sign * 1.5),
+                    KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(290)),
+                    new CubicEase { EasingMode = EasingMode.EaseOut }));
+                swing.KeyFrames.Add(new EasingDoubleKeyFrame(
+                    restingTilt - (sign * 0.45),
+                    KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(430)),
+                    new CubicEase { EasingMode = EasingMode.EaseInOut }));
+                swing.KeyFrames.Add(new EasingDoubleKeyFrame(
+                    restingTilt,
+                    KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(560)),
+                    new CubicEase { EasingMode = EasingMode.EaseOut }));
+                rotation.BeginAnimation(RotateTransform.AngleProperty, swing);
 
                 var settle = new DoubleAnimation(1, flyDuration)
                 {
                     BeginTime = delay,
-                    From = 0.9,
+                    From = 0.92,
                     FillBehavior = FillBehavior.Stop,
                     EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
                 };
@@ -986,7 +1038,7 @@ public partial class RopeWindow : Window
 
             var reveal = new DoubleAnimation(
                 1,
-                TimeSpan.FromMilliseconds(220))
+                TimeSpan.FromMilliseconds(200))
             {
                 BeginTime = delay,
                 EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
@@ -1098,6 +1150,41 @@ public partial class RopeWindow : Window
         {
             RopeList.SelectedIndex = _visibleRopeItems.Count - 1;
         }
+
+        SyncHoveredCardState();
+    }
+
+    /// <summary>
+    /// 删除卡片后邻居滑入当前鼠标下方时 WPF 不会自动重发 MouseEnter，
+    /// 主动同步当前鼠标命中的卡片悬停态，使右上角 × 按钮立即可点击，支持连续快速删除。
+    /// </summary>
+    private void SyncHoveredCardState()
+    {
+        Dispatcher.BeginInvoke(
+            DispatcherPriority.Input,
+            new Action(() =>
+            {
+                if (!IsLoaded || !_visibility.IsVisible)
+                {
+                    return;
+                }
+
+                foreach (var entry in _visibleRopeItems)
+                {
+                    if (RopeList.ItemContainerGenerator.ContainerFromItem(entry) is not ListBoxItem container
+                        || FindTemplateElement<Grid>(container, "RopeCardRoot") is not { } card)
+                    {
+                        continue;
+                    }
+
+                    if (card.IsMouseOver && !entry.IsDetached)
+                    {
+                        SetCardTrashVisibility(card, visible: true);
+                        AnimateCardHover(card, enlarged: true);
+                        AnimateCardTilt(card, 0);
+                    }
+                }
+            }));
     }
 
     private RopeCardsPanel? CardsPanel => _cardsPanel ??= FindDescendant<RopeCardsPanel>(RopeList);
@@ -1215,9 +1302,10 @@ public partial class RopeWindow : Window
 
             if (_visibleRopeItems[index].Id == desired.Id)
             {
-                // 同一张图在多次刷新间保持同一个视图模型实例，避免列表容器被重建，
-                // 从而让飞入/位移动画不中断，也避免整排卡片闪动。
-                if (_visibleRopeItems[index].ThumbnailUnavailable && !desired.ThumbnailUnavailable)
+                // 同一张图在多次刷新间保持同一个视图模型实例，避免列表容器被重建；
+                // 但当取下/归位状态或缩略图可用性变化时，替换实例以驱动占位 UI 立即切换。
+                if ((_visibleRopeItems[index].ThumbnailUnavailable && !desired.ThumbnailUnavailable)
+                    || _visibleRopeItems[index].IsDetached != desired.IsDetached)
                 {
                     _visibleRopeItems[index] = desired;
                 }
@@ -1250,8 +1338,9 @@ public partial class RopeWindow : Window
         _pressedItem = FindItem(e.OriginalSource as DependencyObject);
         _pressPosition = e.GetPosition(this);
 
-        if (_pressedItem is null)
+        if (_pressedItem is null || _pressedItem.IsDetached)
         {
+            _pressedItem = null;
             return;
         }
 
@@ -1316,6 +1405,7 @@ public partial class RopeWindow : Window
 
     private void RopeList_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
+        CloseCardActionsDock();
         if (_dragging || _detaching || _allRopeViewModels.Count == 0)
         {
             return;
@@ -1400,7 +1490,7 @@ public partial class RopeWindow : Window
     {
         CancelPendingSingleClick();
         var item = FindItem(e.OriginalSource as DependencyObject);
-        if (item is null)
+        if (item is null || item.IsDetached)
         {
             return;
         }
@@ -1517,6 +1607,7 @@ public partial class RopeWindow : Window
         }
 
         _dragging = true;
+        CloseCardActionsDock(immediate: true);
         _visibility.BeginInteraction(DateTimeOffset.UtcNow);
         var container = RopeList.ItemContainerGenerator.ContainerFromItem(_pressedItem) as ListBoxItem;
         if (container is not null)
@@ -1604,6 +1695,7 @@ public partial class RopeWindow : Window
             return;
         }
 
+        CloseCardActionsDock(immediate: true);
         StopCardMotion(_pressedItem);
         _dragging = true;
         _detaching = true;
@@ -1641,6 +1733,7 @@ public partial class RopeWindow : Window
     {
         var item = _pressedItem;
         var releasePoint = Mouse.GetPosition(RopeContent);
+        var ghostBounds = _detachGhost?.TryGetScreenBoundsPixels();
         RopeList.ReleaseMouseCapture();
         DetachHint.Visibility = Visibility.Collapsed;
         CloseDetachGhost();
@@ -1689,9 +1782,10 @@ public partial class RopeWindow : Window
         }
 
         var (screenX, screenY) = ScreenGeometry.GetCursorPosition();
+        var originBounds = ghostBounds ?? TryGetCardPhotoScreenRectPixels(item.Id);
         DetachRequested?.Invoke(
             this,
-            new RopeDetachRequest(item.Item.Image, screenX, screenY));
+            new RopeDetachRequest(item.Item.Image, screenX, screenY, StaticTiltForId(item.Id), originBounds));
     }
 
     private void RopeList_KeyDown(object sender, KeyEventArgs e)
@@ -1829,11 +1923,12 @@ public partial class RopeWindow : Window
         RequestDelete(item);
     }
 
-    private async void RequestDelete(RopeImageViewModel item)
+    private void RequestDelete(RopeImageViewModel item)
     {
+        // 先将上一张待提交删除推入后台落盘，绝不 await 阻塞当前第二张卡片的即时乐观移除
         if (_undoDelete.PendingImageId is not null)
         {
-            await CommitPendingDeleteAsync();
+            _ = CommitPendingDeleteAsync(silentToast: true);
         }
 
         if (!_undoDelete.Begin(item.Item.Image.Id))
@@ -1854,11 +1949,12 @@ public partial class RopeWindow : Window
         _allRopeViewModels = _allRopeViewModels
             .Where(viewModel => viewModel.Id != imageId)
             .ToList();
+        EmptyState.Visibility = _allRopeViewModels.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         ApplyRopePresentation();
 
         UndoToastRequested?.Invoke(
             "已移入回收站",
-            () => UndoDelete(item.Item.Image.Id));
+            () => UndoDelete(imageId));
 
         _deleteCommitTimer.Stop();
         _deleteCommitTimer.Start();
@@ -1879,10 +1975,10 @@ public partial class RopeWindow : Window
 
     private async void DeleteCommitTimer_Tick(object? sender, EventArgs e)
     {
-        await CommitPendingDeleteAsync();
+        await CommitPendingDeleteAsync(silentToast: true);
     }
 
-    private async Task CommitPendingDeleteAsync()
+    private async Task CommitPendingDeleteAsync(bool silentToast = false)
     {
         _deleteCommitTimer.Stop();
         var imageId = _undoDelete.TakePending();
@@ -1893,10 +1989,14 @@ public partial class RopeWindow : Window
             return;
         }
 
+        _deletingInFlightIds.Add(imageId.Value);
         try
         {
             await _library.DeleteAssetsAsync([item.Item.Image]);
-            ToastRequested?.Invoke(this, "已移入回收站");
+            if (!silentToast)
+            {
+                ToastRequested?.Invoke(this, "已移入回收站");
+            }
         }
         catch (FileNotFoundException)
         {
@@ -1908,11 +2008,15 @@ public partial class RopeWindow : Window
             ToastRequested?.Invoke(this, $"删除失败：{ex.Message}");
             await RefreshAsync();
         }
+        finally
+        {
+            _deletingInFlightIds.Remove(imageId.Value);
+        }
     }
 
     private void Clothespin_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (sender is not FrameworkElement { DataContext: RopeImageViewModel item } pin)
+        if (sender is not FrameworkElement { DataContext: RopeImageViewModel { IsDetached: false } item } pin)
         {
             return;
         }
@@ -1978,54 +2082,81 @@ public partial class RopeWindow : Window
 
     private void RopeImage_MouseRightButtonUp(object sender, MouseButtonEventArgs e)
     {
-        if (sender is FrameworkElement { DataContext: RopeImageViewModel item })
+        if (sender is FrameworkElement { DataContext: RopeImageViewModel { IsDetached: false } item })
         {
             _holdHintTimer.Stop();
             _longPressTimer.Stop();
             HideHoldHint();
             _pressedItem = null;
-            ShowCardActions(item, e.GetPosition(RopeContent));
+            ShowCardActions(item);
             e.Handled = true;
         }
     }
 
-    private void ShowCardActions(RopeImageViewModel item, Point position)
+    private void ShowCardActions(RopeImageViewModel item)
     {
+        CloseCardActionsDock(immediate: true);
         _actionItem = item;
-        CardActionsPopup.DataContext = item;
-        CardActionsPopup.IsOpen = false;
 
-        var monitor = ScreenGeometry.GetMonitorFromPoint(0, 0);
-        CardActionsPopup.HorizontalOffset = Math.Min(
-            position.X,
-            (monitor.Bounds.Width / monitor.Scale) - 176);
-        CardActionsPopup.VerticalOffset = Math.Min(
-            position.Y,
-            ContentHeight - 12);
-        CardActionsPopup.IsOpen = true;
+        var cardRect = TryGetCardPhotoScreenRectPixels(item.Id) ?? Rect.Empty;
+        var (cx, cy) = ScreenGeometry.GetCursorPosition();
+        var dock = new CardActionDockWindow(() => IsPointerOverCard(item.Id));
+        _actionDock = dock;
         PauseAutoHide();
+
+        dock.ActionSelected += (_, action) => ExecuteCardAction(item, action);
+        dock.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_actionDock, dock))
+            {
+                _actionDock = null;
+                _actionItem = null;
+            }
+
+            ResumeAutoHide();
+        };
+        dock.ShowNearCard(cardRect, new Point(cx, cy));
     }
 
-    private void CardAction_Click(object sender, RoutedEventArgs e)
+    private void CloseCardActionsDock(bool immediate = false)
     {
-        if (sender is not FrameworkElement { Tag: string action } || _actionItem is null)
+        if (_actionDock is null)
         {
             return;
         }
 
-        var item = _actionItem;
-        _actionItem = null;
-        CardActionsPopup.IsOpen = false;
+        var dock = _actionDock;
+        dock.Dismiss(immediate);
+    }
+
+    private bool IsPointerOverCard(Guid imageId)
+    {
+        var item = _visibleRopeItems.FirstOrDefault(candidate => candidate.Id == imageId);
+        return item is not null
+               && RopeList.ItemContainerGenerator.ContainerFromItem(item) is ListBoxItem { IsMouseOver: true };
+    }
+
+    private void ExecuteCardAction(RopeImageViewModel item, string action)
+    {
         switch (action)
         {
-            case "copy":
-                CopyItem(item);
-                break;
-            case "open":
-                OpenOriginalFile(item);
+            case "preview":
+                PreviewRequested?.Invoke(this, item.Item.Image);
                 break;
             case "edit":
                 EditRequested?.Invoke(this, item.Item.Image);
+                break;
+            case "copy":
+                CopyItem(item);
+                break;
+            case "save-as":
+                SaveImageAs(item);
+                break;
+            case "reveal":
+                RevealInExplorer(item);
+                break;
+            case "detach":
+                DetachCardBelowSlot(item);
                 break;
             case "pin":
                 PinRequested?.Invoke(this, item.Item.Image);
@@ -2036,19 +2167,113 @@ public partial class RopeWindow : Window
         }
     }
 
-    private void OpenOriginalFile(RopeImageViewModel item)
+    private void SaveImageAs(RopeImageViewModel item)
     {
+        var sourcePath = item.Item.Image.FilePath;
+        if (!File.Exists(sourcePath))
+        {
+            ToastRequested?.Invoke(this, "原图文件不存在，无法另存为");
+            return;
+        }
+
+        PauseAutoHide();
         try
         {
-            Process.Start(new ProcessStartInfo(item.Item.Image.FilePath)
+            var ext = Path.GetExtension(sourcePath);
+            if (string.IsNullOrWhiteSpace(ext))
             {
-                UseShellExecute = true,
-            });
+                ext = ".png";
+            }
+
+            var dialog = new Microsoft.Win32.SaveFileDialog
+            {
+                Title = "另存图片为",
+                FileName = Path.GetFileName(sourcePath),
+                DefaultExt = ext,
+                Filter = "PNG 图片 (*.png)|*.png|JPEG 图片 (*.jpg;*.jpeg)|*.jpg;*.jpeg|所有文件 (*.*)|*.*",
+            };
+            if (dialog.ShowDialog(this) != true)
+            {
+                return;
+            }
+
+            var destExt = Path.GetExtension(dialog.FileName).ToLowerInvariant();
+            if (destExt is ".jpg" or ".jpeg" && !string.Equals(ext, destExt, StringComparison.OrdinalIgnoreCase))
+            {
+                var bitmap = ImageCodec.Load(sourcePath);
+                var encoder = new JpegBitmapEncoder { QualityLevel = 95 };
+                encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                using var stream = File.Create(dialog.FileName);
+                encoder.Save(stream);
+            }
+            else
+            {
+                File.Copy(sourcePath, dialog.FileName, overwrite: true);
+            }
+
+            ToastRequested?.Invoke(this, "已另存图片");
         }
         catch (Exception ex)
         {
-            ToastRequested?.Invoke(this, $"打开失败：{ex.Message}");
+            ToastRequested?.Invoke(this, $"另存失败：{ex.Message}");
         }
+        finally
+        {
+            ResumeAutoHide();
+        }
+    }
+
+    private void RevealInExplorer(RopeImageViewModel item)
+    {
+        var path = item.Item.Image.FilePath;
+        try
+        {
+            if (File.Exists(path))
+            {
+                Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"")
+                {
+                    UseShellExecute = true,
+                });
+            }
+            else if (Path.GetDirectoryName(path) is { } folder && Directory.Exists(folder))
+            {
+                Process.Start(new ProcessStartInfo("explorer.exe", $"\"{folder}\"")
+                {
+                    UseShellExecute = true,
+                });
+            }
+            else
+            {
+                ToastRequested?.Invoke(this, "图片所在路径不存在");
+            }
+        }
+        catch (Exception ex)
+        {
+            ToastRequested?.Invoke(this, $"打开文件位置失败：{ex.Message}");
+        }
+    }
+
+    private void DetachCardBelowSlot(RopeImageViewModel item)
+    {
+        var rect = TryGetCardPhotoScreenRectPixels(item.Id);
+        var monitor = _monitor ?? ScreenGeometry.GetMonitorFromCursor();
+        int dropX;
+        int dropY;
+        if (rect is { Width: > 0 } slot)
+        {
+            dropX = (int)Math.Round(slot.X + (slot.Width / 2));
+            dropY = (int)Math.Round(slot.Bottom + (116 * monitor.Scale));
+        }
+        else
+        {
+            var cursor = ScreenGeometry.GetCursorPosition();
+            dropX = cursor.X;
+            dropY = cursor.Y + (int)Math.Round(96 * monitor.Scale);
+        }
+
+        DetachRequested?.Invoke(
+            this,
+            new RopeDetachRequest(item.Item.Image, dropX, dropY, StaticTiltForId(item.Id), rect));
     }
 
     private void BasketButton_Click(object sender, RoutedEventArgs e)
@@ -2190,9 +2415,310 @@ public partial class RopeWindow : Window
         return Path.GetExtension(path).ToLowerInvariant() is ".png" or ".jpg" or ".jpeg" or ".bmp" or ".gif" or ".tif" or ".tiff";
     }
 
+    public void RevealImmediatelyForIncomingCapture()
+    {
+        EnsureRevealedImmediatelyForFlight();
+    }
+
+    public async Task PlayCaptureFlightImmediateAsync(
+        Guid imageId,
+        BitmapSource sourceImage,
+        Rect originScreenPixels,
+        MonitorGeometry monitor)
+    {
+        QueueCaptureFlight(imageId, sourceImage, originScreenPixels, monitor);
+        EnsureRevealedImmediatelyForFlight();
+        await RefreshAsync();
+        PlayPendingHangAnimations();
+    }
+
+    public void QueueCaptureFlight(
+        Guid imageId,
+        BitmapSource sourceImage,
+        Rect originScreenPixels,
+        MonitorGeometry monitor)
+    {
+        _pendingCaptureFlights[imageId] = new PendingCaptureFlight(sourceImage, originScreenPixels, monitor);
+    }
+
+    private void LaunchCaptureScreenFlight(
+        RopeImageViewModel item,
+        ListBoxItem container,
+        PendingCaptureFlight spec)
+    {
+        var imageId = item.Id;
+        var restingTilt = StaticTiltForId(imageId);
+        container.BeginAnimation(OpacityProperty, null);
+        container.Opacity = 0;
+        container.IsHitTestVisible = false;
+
+        if (FindTemplateElement<Grid>(container, "RopeCardRoot") is { } initialCard)
+        {
+            ApplyCardTilt(initialCard, restingTilt);
+        }
+
+        _activeCaptureFlightCount++;
+        var landedHandled = false;
+        var flight = new CardFlightWindow(
+            spec.Monitor,
+            spec.Source,
+            spec.OriginScreenPixels,
+            () => TryGetCardPhotoScreenRectPixels(imageId),
+            startTilt: 0,
+            targetTilt: restingTilt,
+            startWithChrome: false,
+            onLanded: () =>
+            {
+                if (landedHandled)
+                {
+                    return;
+                }
+
+                landedHandled = true;
+                _activeCaptureFlightCount = Math.Max(0, _activeCaptureFlightCount - 1);
+                if (RopeList.ItemContainerGenerator.ContainerFromItem(item) is ListBoxItem liveContainer)
+                {
+                    liveContainer.BeginAnimation(OpacityProperty, null);
+                    liveContainer.Opacity = 1;
+                    liveContainer.IsHitTestVisible = true;
+                }
+
+                PlayCardLandingDamping(imageId, restingTilt);
+            },
+            duration: TimeSpan.FromMilliseconds(320));
+        flight.Show();
+        RestoreHitTestAfterDelay(container, TimeSpan.FromMilliseconds(520));
+    }
+
+    private sealed record PendingCaptureFlight(
+        BitmapSource Source,
+        Rect OriginScreenPixels,
+        MonitorGeometry Monitor);
+
+    public async Task ReturnDetachedCardAsync(
+        ImageAsset asset,
+        BitmapSource picture,
+        Rect returnBoundsPixels,
+        double startTiltDegrees,
+        bool hasReservedRopeSlot)
+    {
+        _returningFlightImageIds.Add(asset.Id);
+        PauseAutoHide();
+        try
+        {
+            var originCenterX = returnBoundsPixels.Width > 0
+                ? (int)Math.Round(returnBoundsPixels.X + (returnBoundsPixels.Width / 2))
+                : ScreenGeometry.GetCursorPosition().X;
+            var originCenterY = returnBoundsPixels.Height > 0
+                ? (int)Math.Round(returnBoundsPixels.Y + (returnBoundsPixels.Height / 2))
+                : ScreenGeometry.GetCursorPosition().Y;
+            var monitor = ScreenGeometry.GetMonitorFromPoint(originCenterX, originCenterY);
+            MoveToMonitor(monitor);
+
+            if (!hasReservedRopeSlot)
+            {
+                await _library.PromoteToRopeAsync(asset);
+            }
+
+            EnsureRevealedImmediatelyForFlight();
+            await RefreshAsync();
+            _pendingHangImageIds.Remove(asset.Id);
+            ScrollCardIntoViewportImmediate(asset.Id);
+
+            if (!ShouldAnimate || returnBoundsPixels.Width <= 2 || returnBoundsPixels.Height <= 2)
+            {
+                if (hasReservedRopeSlot)
+                {
+                    await _library.ReattachToRopeAsync(asset.Id);
+                }
+
+                await RefreshAsync();
+                return;
+            }
+
+            var targetTilt = StaticTiltForId(asset.Id);
+            var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var flight = new CardFlightWindow(
+                monitor,
+                picture,
+                returnBoundsPixels,
+                () => TryGetCardPhotoScreenRectPixels(asset.Id),
+                startTiltDegrees,
+                targetTilt,
+                startWithChrome: true,
+                onLanded: () => tcs.TrySetResult(),
+                duration: TimeSpan.FromMilliseconds(330));
+            flight.Show();
+            await tcs.Task;
+
+            if (hasReservedRopeSlot)
+            {
+                await _library.ReattachToRopeAsync(asset.Id);
+            }
+
+            await RefreshAsync();
+            RopeList.UpdateLayout();
+            PlayCardLandingDamping(asset.Id, targetTilt);
+        }
+        finally
+        {
+            _returningFlightImageIds.Remove(asset.Id);
+            ResumeAutoHide();
+        }
+    }
+
+    private void EnsureRevealedImmediatelyForFlight()
+    {
+        _hideTimer.Stop();
+        if (!_visibility.IsVisible)
+        {
+            _visibility.Show(DateTimeOffset.UtcNow);
+        }
+
+        StopTopAnimation(preserveCurrent: false);
+        Top = _visibleTop;
+        IsHitTestVisible = true;
+        _windowAnimationRunning = false;
+        _hotZone?.SetContentVisible(true);
+        _visibility.CompleteShow(DateTimeOffset.UtcNow);
+        _hideTimer.Start();
+    }
+
+    private void ScrollCardIntoViewportImmediate(Guid imageId)
+    {
+        RopeList.UpdateLayout();
+        var index = -1;
+        for (var i = 0; i < _visibleRopeItems.Count; i++)
+        {
+            if (_visibleRopeItems[i].Id == imageId)
+            {
+                index = i;
+                break;
+            }
+        }
+
+        if (index < 0)
+        {
+            return;
+        }
+
+        var metrics = ComputeRowMetrics();
+        var spacing = CardsPanel?.Spacing ?? RopeLayoutPolicy.DefaultSpacing;
+        var left = metrics.Left;
+        for (var i = 0; i < index; i++)
+        {
+            left += _visibleRopeItems[i].FrameWidth + spacing;
+        }
+
+        var cardCenter = left + (_visibleRopeItems[index].FrameWidth / 2);
+        var viewport = Math.Max(1, RopeList.ActualWidth);
+        var edgeMargin = 42d;
+        var viewLeft = left - _scrollTarget;
+        var viewRight = viewLeft + _visibleRopeItems[index].FrameWidth;
+
+        if (viewLeft < edgeMargin || viewRight > viewport - edgeMargin)
+        {
+            _scrollTarget = Math.Clamp(cardCenter - (viewport / 2), 0, metrics.MaxScroll);
+            if (CardsPanel is { } panel)
+            {
+                panel.BeginAnimation(RopeCardsPanel.ScrollOffsetProperty, null);
+                panel.ScrollOffset = _scrollTarget;
+            }
+
+            RopeList.UpdateLayout();
+        }
+    }
+
+    private Rect? TryGetCardPhotoScreenRectPixels(Guid imageId)
+    {
+        var item = _visibleRopeItems.FirstOrDefault(candidate => candidate.Id == imageId);
+        if (item is null
+            || RopeList.ItemContainerGenerator.ContainerFromItem(item) is not ListBoxItem container)
+        {
+            return null;
+        }
+
+        FrameworkElement? target = FindTemplateElement<Grid>(container, "RopePhotoHost");
+        if (target is null || target.Visibility != Visibility.Visible || target.ActualWidth <= 0)
+        {
+            target = FindTemplateElement<Border>(container, "DetachedSlotPlaceholder");
+        }
+
+        if (target is null || target.ActualWidth <= 0 || target.ActualHeight <= 0 || PresentationSource.FromVisual(target) is null)
+        {
+            return null;
+        }
+
+        var topLeft = target.PointToScreen(new Point(0, 0));
+        var bottomRight = target.PointToScreen(new Point(target.ActualWidth, target.ActualHeight));
+        return new Rect(topLeft, bottomRight);
+    }
+
+    private void PlayCardLandingDamping(Guid imageId, double restingTilt)
+    {
+        if (!ShouldAnimate)
+        {
+            return;
+        }
+
+        var item = _visibleRopeItems.FirstOrDefault(candidate => candidate.Id == imageId);
+        if (item is null
+            || RopeList.ItemContainerGenerator.ContainerFromItem(item) is not ListBoxItem container
+            || FindTemplateElement<Grid>(container, "RopeCardRoot") is not { } card)
+        {
+            return;
+        }
+
+        var (_, rotation) = EnsureCardVisualTransform(card);
+        var translate = EnsureCardTranslate(card);
+        var duration = TimeSpan.FromMilliseconds(250);
+
+        var bounceY = new DoubleAnimationUsingKeyFrames
+        {
+            Duration = duration,
+            FillBehavior = FillBehavior.Stop,
+        };
+        bounceY.KeyFrames.Add(new EasingDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+        bounceY.KeyFrames.Add(new EasingDoubleKeyFrame(
+            3.6,
+            KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(75)),
+            new CubicEase { EasingMode = EasingMode.EaseOut }));
+        bounceY.KeyFrames.Add(new EasingDoubleKeyFrame(
+            -1.1,
+            KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(165)),
+            new CubicEase { EasingMode = EasingMode.EaseInOut }));
+        bounceY.KeyFrames.Add(new EasingDoubleKeyFrame(
+            0,
+            KeyTime.FromTimeSpan(duration),
+            new CubicEase { EasingMode = EasingMode.EaseOut }));
+        translate.BeginAnimation(TranslateTransform.YProperty, bounceY);
+
+        var swing = new DoubleAnimationUsingKeyFrames
+        {
+            Duration = duration,
+        };
+        var sign = restingTilt >= 0 ? 1 : -1;
+        swing.KeyFrames.Add(new EasingDoubleKeyFrame(restingTilt + (sign * 3.0), KeyTime.FromTimeSpan(TimeSpan.Zero)));
+        swing.KeyFrames.Add(new EasingDoubleKeyFrame(
+            restingTilt - (sign * 1.25),
+            KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(105)),
+            new CubicEase { EasingMode = EasingMode.EaseOut }));
+        swing.KeyFrames.Add(new EasingDoubleKeyFrame(
+            restingTilt + (sign * 0.35),
+            KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(185)),
+            new CubicEase { EasingMode = EasingMode.EaseInOut }));
+        swing.KeyFrames.Add(new EasingDoubleKeyFrame(
+            restingTilt,
+            KeyTime.FromTimeSpan(duration),
+            new CubicEase { EasingMode = EasingMode.EaseOut }));
+        rotation.BeginAnimation(RotateTransform.AngleProperty, swing);
+    }
+
 }
 
 public sealed record RopeDetachRequest(
     ImageAsset Asset,
     int ScreenX,
-    int ScreenY);
+    int ScreenY,
+    double SourceTiltDegrees = 0,
+    Rect? OriginScreenBoundsPixels = null);

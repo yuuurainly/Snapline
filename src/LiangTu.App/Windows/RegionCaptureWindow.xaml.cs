@@ -26,6 +26,8 @@ public partial class RegionCaptureWindow : Window
 
     public BitmapSource? CapturedImage { get; private set; }
 
+    public Rect? CapturedScreenBoundsPixels { get; private set; }
+
     private void Window_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         _start = e.GetPosition(Root);
@@ -74,6 +76,11 @@ public partial class RegionCaptureWindow : Window
         var cropped = new CroppedBitmap(_screenImage, pixelRect);
         cropped.Freeze();
         CapturedImage = cropped;
+        CapturedScreenBoundsPixels = new Rect(
+            _monitor.Bounds.Left + pixelRect.X,
+            _monitor.Bounds.Top + pixelRect.Y,
+            pixelRect.Width,
+            pixelRect.Height);
         Close();
     }
 

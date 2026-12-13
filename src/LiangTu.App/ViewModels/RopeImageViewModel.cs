@@ -10,6 +10,8 @@ public sealed record RopeImageViewModel(
 {
     public Guid Id => Item.Image.Id;
 
+    public bool IsDetached => Item.IsDetached;
+
     public string DisplayTime => Item.Image.ModifiedAt.ToLocalTime().ToString("MM-dd HH:mm");
 
     public string Dimensions => $"{Item.Image.PixelWidth} × {Item.Image.PixelHeight}";

@@ -97,6 +97,7 @@ public partial class App : Application
             _toast = new ToastService();
             _pinManager = new PinManager(_repository, _library);
             _pinManager.NotificationRequested += (_, message) => _toast.Show(message);
+            _pinManager.ReturnFlightRequested += PinManager_ReturnFlightRequested;
 
             _rope = new RopeWindow(
                 _library,
@@ -285,10 +286,20 @@ public partial class App : Application
             var monitor = ScreenGeometry.GetMonitorFromCursor();
             _rope.MoveToMonitor(monitor);
             var background = ScreenCaptureService.Capture(monitor.Bounds);
-            var captured = await ShowRegionCaptureAsync(monitor, background);
+            var (captured, boundsPixels) = await ShowRegionCaptureAsync(monitor, background);
             if (captured is not null)
             {
-                await _library.ImportBitmapAsync(captured, ImageSourceType.Screenshot);
+                if (boundsPixels is { Width: > 0, Height: > 0 })
+                {
+                    _rope.RevealImmediatelyForIncomingCapture();
+                }
+
+                var asset = await _library.ImportBitmapAsync(captured, ImageSourceType.Screenshot);
+                if (boundsPixels is { Width: > 0, Height: > 0 } originRect)
+                {
+                    await _rope.PlayCaptureFlightImmediateAsync(asset.Id, captured, originRect, monitor);
+                }
+
                 _toast.Show("截图已保存");
             }
         }
@@ -323,15 +334,26 @@ public partial class App : Application
             var captureWindow = new WindowCaptureWindow(monitor, background);
             captureWindow.ShowDialog();
             var captured = captureWindow.CapturedImage;
+            var boundsPixels = captureWindow.CapturedScreenBoundsPixels;
             if (captured is null)
             {
                 _toast.Show("未识别到窗口，请拖动选择区域");
-                captured = await ShowRegionCaptureAsync(monitor, background);
+                (captured, boundsPixels) = await ShowRegionCaptureAsync(monitor, background);
             }
 
             if (captured is not null)
             {
-                await _library.ImportBitmapAsync(captured, ImageSourceType.Screenshot);
+                if (boundsPixels is { Width: > 0, Height: > 0 })
+                {
+                    _rope.RevealImmediatelyForIncomingCapture();
+                }
+
+                var asset = await _library.ImportBitmapAsync(captured, ImageSourceType.Screenshot);
+                if (boundsPixels is { Width: > 0, Height: > 0 } originRect)
+                {
+                    await _rope.PlayCaptureFlightImmediateAsync(asset.Id, captured, originRect, monitor);
+                }
+
                 _toast.Show("截图已保存");
             }
         }
@@ -347,14 +369,14 @@ public partial class App : Application
         }
     }
 
-    private async Task<BitmapSource?> ShowRegionCaptureAsync(
+    private async Task<(BitmapSource? Image, Rect? ScreenBoundsPixels)> ShowRegionCaptureAsync(
         MonitorGeometry monitor,
         BitmapSource background)
     {
         var window = new RegionCaptureWindow(monitor, background);
         window.ShowDialog();
         await Task.CompletedTask;
-        return window.CapturedImage;
+        return (window.CapturedImage, window.CapturedScreenBoundsPixels);
     }
 
     private async Task PinClipboardAsync()
@@ -379,11 +401,33 @@ public partial class App : Application
     {
         try
         {
-            await _pinManager.DetachToPinAsync(request.Asset, request.ScreenX, request.ScreenY);
+            await _pinManager.DetachToPinAsync(
+                request.Asset,
+                request.ScreenX,
+                request.ScreenY,
+                request.SourceTiltDegrees,
+                request.OriginScreenBoundsPixels);
         }
         catch (Exception ex)
         {
             _toast.Show($"无法取下图片：{ex.Message}");
+        }
+    }
+
+    private async void PinManager_ReturnFlightRequested(object? sender, PinReturnFlightEventArgs e)
+    {
+        try
+        {
+            await _rope.ReturnDetachedCardAsync(
+                e.Asset,
+                e.Picture,
+                e.ReturnBoundsPixels,
+                e.InitialTiltDegrees,
+                e.HasReservedRopeSlot);
+        }
+        catch (Exception ex)
+        {
+            _toast.Show($"无法返回晾衣绳：{ex.Message}");
         }
     }
 

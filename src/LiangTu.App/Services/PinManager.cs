@@ -6,6 +6,13 @@ using LiangTu.Core;
 
 namespace LiangTu.App.Services;
 
+public sealed record PinReturnFlightEventArgs(
+    ImageAsset Asset,
+    BitmapSource Picture,
+    Rect ReturnBoundsPixels,
+    double InitialTiltDegrees,
+    bool HasReservedRopeSlot);
+
 public sealed class PinManager
 {
     private readonly ImageRepository _repository;
@@ -25,12 +32,20 @@ public sealed class PinManager
 
     public event EventHandler<string>? NotificationRequested;
 
+    public event EventHandler<PinReturnFlightEventArgs>? ReturnFlightRequested;
+
     public async Task RestoreAsync()
     {
         var states = await Task.Run(_repository.GetPinInstances);
-        var ropeImageIds = (await _library.GetRopeItemsAsync())
+        var ropeItems = await _library.GetRopeItemsAsync();
+        var activeOnRopeIds = ropeItems
+            .Where(item => !item.IsDetached)
             .Select(item => item.Image.Id)
             .ToHashSet();
+        var detachedPinMap = ropeItems
+            .Where(item => item.DetachedPinId.HasValue)
+            .ToDictionary(item => item.DetachedPinId!.Value, item => item.Image.Id);
+
         foreach (var state in states)
         {
             if (state.ImageId is null)
@@ -53,12 +68,14 @@ public sealed class PinManager
             try
             {
                 var image = await _library.LoadFullImageAsync(asset);
+                var isDetachedOwner = detachedPinMap.ContainsKey(state.Id);
+                var showReturn = isDetachedOwner || !activeOnRopeIds.Contains(asset.Id);
                 OpenWindow(
                     state.Id,
                     state.ImageId,
                     image,
                     state,
-                    showReturnToRope: !ropeImageIds.Contains(asset.Id));
+                    showReturnToRope: showReturn);
             }
             catch (IOException)
             {
@@ -70,54 +87,77 @@ public sealed class PinManager
     {
         var matchingAsset = await _library.FindMatchingAssetAsync(image);
         var showReturnToRope = matchingAsset is not null
-                               && !await IsAssetOnRopeAsync(matchingAsset.Id);
+                               && !await IsAssetActivelyOnRopeAsync(matchingAsset.Id);
         OpenNew(matchingAsset?.Id, image, showReturnToRope);
     }
 
     public async Task PinAssetAsync(ImageAsset asset)
     {
         var image = await _library.LoadFullImageAsync(asset);
-        OpenNew(asset.Id, image, !await IsAssetOnRopeAsync(asset.Id));
+        OpenNew(asset.Id, image, !await IsAssetActivelyOnRopeAsync(asset.Id));
     }
 
-    public async Task DetachToPinAsync(ImageAsset asset, int screenX, int screenY)
+    public async Task DetachToPinAsync(
+        ImageAsset asset,
+        int screenX,
+        int screenY,
+        double sourceTiltDegrees = 0,
+        Rect? originScreenBoundsPixels = null)
     {
+        var existingDetached = await FindExistingDetachedWindowAsync(asset.Id);
+        if (existingDetached is not null)
+        {
+            existingDetached.Activate();
+            return;
+        }
+
         var image = await _library.LoadFullImageAsync(asset);
-        await _library.RemoveAssetFromRopeAsync(asset.Id);
+        var pinId = Guid.NewGuid();
+        var monitor = Infrastructure.ScreenGeometry.GetMonitorFromPoint(screenX, screenY);
+        var maxPhotoW = Math.Min(540, (monitor.WorkArea.Width / monitor.Scale) * 0.65);
+        var maxPhotoH = Math.Min(420, (monitor.WorkArea.Height / monitor.Scale) * 0.65);
+        var (width, height) = PinWindow.ComputeTightWindowSize(
+            image.PixelWidth,
+            image.PixelHeight,
+            maxPhotoW,
+            maxPhotoH);
+        var left = Math.Clamp(
+            (screenX / monitor.Scale) - (width / 2),
+            monitor.WorkArea.Left / monitor.Scale,
+            Math.Max(monitor.WorkArea.Left / monitor.Scale, (monitor.WorkArea.Right / monitor.Scale) - width));
+        var top = Math.Clamp(
+            (screenY / monitor.Scale) - (height * 0.36),
+            monitor.WorkArea.Top / monitor.Scale,
+            Math.Max(monitor.WorkArea.Top / monitor.Scale, (monitor.WorkArea.Bottom / monitor.Scale) - height));
+        var state = new PinInstanceState(
+            pinId,
+            asset.Id,
+            left,
+            top,
+            width,
+            height,
+            1,
+            true,
+            DateTimeOffset.UtcNow);
+
+        _repository.UpsertPin(state);
         try
         {
-            var monitor = Infrastructure.ScreenGeometry.GetMonitorFromPoint(screenX, screenY);
-            var width = Math.Min(600, Math.Max(280, image.PixelWidth / 1.5));
-            var height = Math.Min(480, Math.Max(180, image.PixelHeight / 1.5));
-            var left = Math.Clamp(
-                (screenX / monitor.Scale) - (width / 2),
-                monitor.WorkArea.Left / monitor.Scale,
-                Math.Max(monitor.WorkArea.Left / monitor.Scale, (monitor.WorkArea.Right / monitor.Scale) - width));
-            var top = Math.Clamp(
-                (screenY / monitor.Scale) - 24,
-                monitor.WorkArea.Top / monitor.Scale,
-                Math.Max(monitor.WorkArea.Top / monitor.Scale, (monitor.WorkArea.Bottom / monitor.Scale) - height));
-            var state = new PinInstanceState(
-                Guid.NewGuid(),
-                asset.Id,
-                left,
-                top,
-                width,
-                height,
-                1,
-                true,
-                DateTimeOffset.UtcNow);
+            await _library.DetachFromRopeAsync(asset.Id, pinId);
             OpenWindow(
-                state.Id,
+                pinId,
                 asset.Id,
                 image,
                 state,
-                persistImmediately: true,
-                showReturnToRope: true);
+                persistImmediately: false,
+                showReturnToRope: true,
+                sourceTiltDegrees: sourceTiltDegrees,
+                detachOriginScreenPixels: originScreenBoundsPixels);
         }
         catch
         {
-            await _library.PromoteToRopeAsync(asset);
+            _repository.DeletePin(pinId);
+            await _library.ReattachToRopeAsync(asset.Id);
             throw;
         }
     }
@@ -142,8 +182,13 @@ public sealed class PinManager
         bool showReturnToRope = false)
     {
         var monitor = Infrastructure.ScreenGeometry.GetMonitorFromCursor();
-        var width = Math.Min(560, Math.Max(280, image.PixelWidth / 1.5));
-        var height = Math.Min(460, Math.Max(180, image.PixelHeight / 1.5));
+        var maxPhotoW = Math.Min(520, (monitor.WorkArea.Width / monitor.Scale) * 0.65);
+        var maxPhotoH = Math.Min(400, (monitor.WorkArea.Height / monitor.Scale) * 0.65);
+        var (width, height) = PinWindow.ComputeTightWindowSize(
+            image.PixelWidth,
+            image.PixelHeight,
+            maxPhotoW,
+            maxPhotoH);
         var offset = (_cascadeIndex++ % 8) * 24;
         var x = (monitor.WorkArea.Left / monitor.Scale)
                 + ((monitor.WorkArea.Width / monitor.Scale) - width - 32 - offset);
@@ -174,9 +219,18 @@ public sealed class PinManager
         BitmapSource image,
         PinInstanceState state,
         bool persistImmediately = false,
-        bool showReturnToRope = false)
+        bool showReturnToRope = false,
+        double sourceTiltDegrees = 0,
+        Rect? detachOriginScreenPixels = null)
     {
-        var window = new PinWindow(pinId, imageId, image, state, showReturnToRope);
+        var window = new PinWindow(
+            pinId,
+            imageId,
+            image,
+            state,
+            showReturnToRope,
+            sourceTiltDegrees,
+            detachOriginScreenPixels);
         _windows[pinId] = window;
         window.PinStateChanged += PinWindow_StateChanged;
         window.ReturnToRopeRequested += PinWindow_ReturnToRopeRequested;
@@ -188,10 +242,22 @@ public sealed class PinManager
         }
     }
 
-    private async Task<bool> IsAssetOnRopeAsync(Guid imageId)
+    private async Task<PinWindow?> FindExistingDetachedWindowAsync(Guid imageId)
+    {
+        var ropeItem = (await _library.GetRopeItemsAsync())
+            .FirstOrDefault(item => item.Image.Id == imageId && item.DetachedPinId.HasValue);
+        if (ropeItem?.DetachedPinId is { } pinId && _windows.TryGetValue(pinId, out var window))
+        {
+            return window;
+        }
+
+        return null;
+    }
+
+    private async Task<bool> IsAssetActivelyOnRopeAsync(Guid imageId)
     {
         var ropeItems = await _library.GetRopeItemsAsync();
-        return ropeItems.Any(item => item.Image.Id == imageId);
+        return ropeItems.Any(item => item.Image.Id == imageId && !item.IsDetached);
     }
 
     private void PinWindow_StateChanged(object? sender, EventArgs e)
@@ -202,7 +268,7 @@ public sealed class PinManager
         }
     }
 
-    private void PinWindow_Closed(object? sender, EventArgs e)
+    private async void PinWindow_Closed(object? sender, EventArgs e)
     {
         if (sender is not PinWindow window)
         {
@@ -214,9 +280,25 @@ public sealed class PinManager
         window.Closed -= PinWindow_Closed;
         _windows.Remove(window.Id);
 
-        if (window.ImageId is not null && !_shuttingDown)
+        if (_shuttingDown)
+        {
+            return;
+        }
+
+        if (window.ImageId is { } imageId)
         {
             _repository.DeletePin(window.Id);
+
+            // 若该贴图是「从晾衣绳取下」状态且用户点击了关闭（而非返回晾衣绳），
+            // 按确认的设计语义将其正式下绳进入图片篮子（待挂），释放绳上空夹占位。
+            if (!window.IsReturningToRope)
+            {
+                var ropeItems = await _library.GetRopeItemsAsync();
+                if (ropeItems.Any(item => item.Image.Id == imageId && item.DetachedPinId == window.Id))
+                {
+                    await _library.RemoveAssetFromRopeAsync(imageId);
+                }
+            }
         }
     }
 
@@ -230,17 +312,44 @@ public sealed class PinManager
         var asset = await _library.GetAssetAsync(imageId);
         if (asset is null)
         {
+            window.Close();
             return;
         }
 
         try
         {
-            await _library.PromoteToRopeAsync(asset);
+            var ropeItems = await _library.GetRopeItemsAsync();
+            var reservedSlot = ropeItems.FirstOrDefault(item => item.Image.Id == imageId);
+            var bounds = window.ReturnBounds;
+            var picture = window.Picture;
+
             window.Close();
+
+            if (ReturnFlightRequested is not null)
+            {
+                ReturnFlightRequested.Invoke(
+                    this,
+                    new PinReturnFlightEventArgs(
+                        asset,
+                        picture,
+                        bounds,
+                        InitialTiltDegrees: 0,
+                        HasReservedRopeSlot: reservedSlot is not null));
+                return;
+            }
+
+            if (reservedSlot is not null)
+            {
+                await _library.ReattachToRopeAsync(asset.Id);
+            }
+            else
+            {
+                await _library.PromoteToRopeAsync(asset);
+            }
         }
         catch (Exception ex)
         {
-            NotificationRequested?.Invoke(this, $"无法钉回晾衣绳：{ex.Message}");
+            NotificationRequested?.Invoke(this, $"无法返回晾衣绳：{ex.Message}");
         }
     }
 

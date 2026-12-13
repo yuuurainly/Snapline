@@ -26,6 +26,8 @@ public partial class WindowCaptureWindow : Window
 
     public BitmapSource? CapturedImage { get; private set; }
 
+    public Rect? CapturedScreenBoundsPixels { get; private set; }
+
     private void Window_MouseMove(object sender, MouseEventArgs e)
     {
         var cursor = ScreenGeometry.GetCursorPosition();
@@ -76,10 +78,12 @@ public partial class WindowCaptureWindow : Window
             var cropped = new CroppedBitmap(_screenImage, rectangle);
             cropped.Freeze();
             CapturedImage = cropped;
+            CapturedScreenBoundsPixels = new Rect(left, top, right - left, bottom - top);
         }
         catch (ArgumentException)
         {
             CapturedImage = null;
+            CapturedScreenBoundsPixels = null;
         }
 
         Close();

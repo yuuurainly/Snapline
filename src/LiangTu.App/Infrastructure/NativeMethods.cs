@@ -12,6 +12,7 @@ internal static class NativeMethods
     internal const int MonitorDefaultToNearest = 2;
     internal const int DwmwaExtendedFrameBounds = 9;
     internal const int WsExToolwindow = 0x00000080;
+    internal const int WsExTransparent = 0x00000020;
     internal const int WsExNoactivate = 0x08000000;
     internal const uint ModAlt = 0x0001;
     internal const uint ModControl = 0x0002;
@@ -107,6 +108,17 @@ internal static class NativeMethods
     [DllImport("user32.dll")]
     internal static extern int SetWindowLong(nint window, int index, int newStyle);
 
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool SetWindowPos(
+        nint window,
+        nint insertAfter,
+        int x,
+        int y,
+        int cx,
+        int cy,
+        uint flags);
+
     [DllImport("dwmapi.dll")]
     internal static extern int DwmGetWindowAttribute(
         nint window,
@@ -168,4 +180,7 @@ internal static class NativeMethods
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool UnregisterHotKey(nint window, int id);
+
+    [DllImport("user32.dll")]
+    internal static extern short GetAsyncKeyState(int virtualKey);
 }

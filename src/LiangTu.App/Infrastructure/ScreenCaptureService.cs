@@ -52,7 +52,6 @@ public static class ScreenCaptureService
                 Int32Rect.Empty,
                 BitmapSizeOptions.FromEmptyOptions());
             image.Freeze();
-            ImageCodec.ComputeContentHash(image);
             return image;
         }
         finally

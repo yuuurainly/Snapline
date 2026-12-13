@@ -37,7 +37,7 @@ public sealed class DatabaseMigrationBackupServiceTests
                 2,
                 manifest.RootElement.GetProperty("source_schema").GetInt32());
             Assert.AreEqual(
-                3,
+                4,
                 manifest.RootElement.GetProperty("target_schema").GetInt32());
 
             using var connection = new SqliteConnection($"Data Source={paths.DatabasePath}");

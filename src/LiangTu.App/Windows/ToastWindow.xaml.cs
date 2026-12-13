@@ -32,6 +32,17 @@ public partial class ToastWindow : Window
         Closed += (_, _) => _timer.Stop();
     }
 
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        var handle = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+        var style = NativeMethods.GetWindowLong(handle, NativeMethods.GwlExstyle);
+        NativeMethods.SetWindowLong(
+            handle,
+            NativeMethods.GwlExstyle,
+            style | NativeMethods.WsExToolwindow | NativeMethods.WsExNoactivate);
+    }
+
     private void ToastWindow_Loaded(object sender, RoutedEventArgs e)
     {
         var monitor = ScreenGeometry.GetMonitorFromCursor();

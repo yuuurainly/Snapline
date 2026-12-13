@@ -371,6 +371,44 @@ public sealed class ImageLibraryService
         }
     }
 
+    public async Task<bool> DetachFromRopeAsync(Guid imageId, Guid pinId)
+    {
+        await _importGate.WaitAsync();
+        try
+        {
+            var detached = await Task.Run(() => _repository.DetachRopeItem(imageId, pinId));
+            if (detached)
+            {
+                RopeChanged?.Invoke(this, EventArgs.Empty);
+            }
+
+            return detached;
+        }
+        finally
+        {
+            _importGate.Release();
+        }
+    }
+
+    public async Task<bool> ReattachToRopeAsync(Guid imageId)
+    {
+        await _importGate.WaitAsync();
+        try
+        {
+            var reattached = await Task.Run(() => _repository.ReattachRopeItem(imageId));
+            if (reattached)
+            {
+                RopeChanged?.Invoke(this, EventArgs.Empty);
+            }
+
+            return reattached;
+        }
+        finally
+        {
+            _importGate.Release();
+        }
+    }
+
     public async Task<int> UnmountAssetsAsync(IReadOnlyCollection<Guid> imageIds)
     {
         if (imageIds.Count == 0)
@@ -405,15 +443,16 @@ public sealed class ImageLibraryService
     }
     public async Task<LibraryIntegrityReport> VerifyIntegrityAsync()
     {
-        var report = await Task.Run(() =>
+        var (report, clearedDetachments) = await Task.Run(() =>
         {
             var assets = _repository.GetAssets();
             var missingFileCount = assets.Count(asset => !File.Exists(asset.FilePath));
             var removedOrphanedItems = _repository.RemoveOrphanedRopeItems();
-            return new LibraryIntegrityReport(missingFileCount, removedOrphanedItems);
+            var cleared = _repository.ClearDanglingDetachments();
+            return (new LibraryIntegrityReport(missingFileCount, removedOrphanedItems), cleared);
         });
 
-        if (report.OrphanedRopeItemsRemoved > 0)
+        if (report.OrphanedRopeItemsRemoved > 0 || clearedDetachments > 0)
         {
             RopeChanged?.Invoke(this, EventArgs.Empty);
         }

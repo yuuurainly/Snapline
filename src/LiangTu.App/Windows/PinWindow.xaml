@@ -3,17 +3,93 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="贴图"
         WindowStyle="None"
-        ResizeMode="CanResizeWithGrip"
+        ResizeMode="NoResize"
         AllowsTransparency="True"
         Background="Transparent"
         ShowInTaskbar="False"
-        Style="{StaticResource BaseWindowStyle}">
-    <WindowChrome.WindowChrome>
-        <WindowChrome CaptionHeight="0"
-                      ResizeBorderThickness="6"
-                      CornerRadius="7"
-                      GlassFrameThickness="0" />
-    </WindowChrome.WindowChrome>
+        Style="{StaticResource BaseWindowStyle}"
+        MouseEnter="Window_MouseEnter"
+        MouseLeave="Window_MouseLeave">
+    <Window.Resources>
+        <!-- 小巧精致的圆形悬浮图钉/归位按钮（无厚重文字，默认隐藏，悬停淡入） -->
+        <Style x:Key="HoverRoundPinButtonStyle" TargetType="{x:Type Button}">
+            <Setter Property="Width" Value="28" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Button}">
+                        <Border x:Name="CircleRoot"
+                                Background="#F4FFFFFF"
+                                BorderBrush="#D2D9E1"
+                                BorderThickness="1"
+                                CornerRadius="14">
+                            <Border.Effect>
+                                <DropShadowEffect BlurRadius="10"
+                                                  Direction="270"
+                                                  ShadowDepth="2"
+                                                  Opacity="0.18"
+                                                  Color="#141A18" />
+                            </Border.Effect>
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="CircleRoot" Property="Background" Value="#FFFFFFFF" />
+                                <Setter TargetName="CircleRoot" Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="CircleRoot" Property="Opacity" Value="0.78" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="HoverRoundCloseButtonStyle" TargetType="{x:Type Button}">
+            <Setter Property="Width" Value="24" />
+            <Setter Property="Height" Value="24" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Button}">
+                        <Border x:Name="CloseSurface"
+                                Background="#EEFFFFFF"
+                                BorderBrush="#D2D9E1"
+                                BorderThickness="1"
+                                CornerRadius="12">
+                            <Border.Effect>
+                                <DropShadowEffect BlurRadius="8"
+                                                  Direction="270"
+                                                  ShadowDepth="2"
+                                                  Opacity="0.15"
+                                                  Color="#141A18" />
+                            </Border.Effect>
+                            <Viewbox Width="8.5" Height="8.5">
+                                <Path Data="M 1.5,1.5 L 8.5,8.5 M 8.5,1.5 L 1.5,8.5"
+                                      Stroke="#3A4148"
+                                      StrokeThickness="1.6"
+                                      StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round" />
+                            </Viewbox>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="CloseSurface" Property="Background" Value="#FFFFFFFF" />
+                                <Setter TargetName="CloseSurface" Property="BorderBrush" Value="#B65F5F" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="CloseSurface" Property="Opacity" Value="0.75" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
     <Window.ContextMenu>
         <ContextMenu>
             <MenuItem Header="不透明度 100%" Tag="1" Click="OpacityMenuItem_Click" />
@@ -29,71 +105,119 @@
             <MenuItem Header="关闭贴图" Click="CloseMenuItem_Click" />
         </ContextMenu>
     </Window.ContextMenu>
-    <Border x:Name="Frame"
-            BorderThickness="1"
-            CornerRadius="9"
-            ClipToBounds="True">
-        <Border.Style>
-            <Style TargetType="{x:Type Border}">
-                <Setter Property="Background" Value="{StaticResource DarkSurfaceBrush}" />
-                <Setter Property="BorderBrush" Value="{StaticResource DarkBorderBrush}" />
-                <Setter Property="Effect" Value="{StaticResource SoftWindowShadow}" />
-                <Style.Triggers>
-                    <Trigger Property="IsMouseOver" Value="True">
-                        <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
-                    </Trigger>
-                </Style.Triggers>
-            </Style>
-        </Border.Style>
-        <Grid>
-            <Image x:Name="PinImage"
-                   Stretch="Uniform"
-                   RenderOptions.BitmapScalingMode="HighQuality"
-                   MouseLeftButtonDown="PinImage_MouseLeftButtonDown"
-                   MouseWheel="PinImage_MouseWheel" />
-            <Button x:Name="ReturnPinButton"
-                    Width="28"
-                    Height="28"
-                    Margin="5,5,0,0"
-                    Padding="0"
-                    HorizontalAlignment="Left"
-                    VerticalAlignment="Top"
-                    Background="{StaticResource DarkSurfaceRaisedBrush}"
-                    Style="{StaticResource DarkQuietButtonStyle}"
-                    ToolTip="钉回晾衣绳"
-                    AutomationProperties.Name="钉回晾衣绳"
-                    Click="ReturnPinButton_Click">
-                <Path Width="14"
-                      Height="18"
-                      Fill="{StaticResource AccentBrush}"
-                      Stretch="Fill"
-                      Data="M 8,1 L 14,1 L 13,8 L 17,11 L 11,11 L 11,17 L 9,20 L 8,17 L 8,11 L 2,11 L 6,8 Z" />
-            </Button>
-            <Button Width="25"
-                    Height="25"
-                    Margin="0,5,5,0"
-                    Padding="0"
-                    HorizontalAlignment="Right"
-                    VerticalAlignment="Top"
-                    Style="{StaticResource DarkQuietButtonStyle}"
-                    ToolTip="关闭贴图"
-                    AutomationProperties.Name="关闭贴图"
-                    Click="CloseButton_Click"
-                    Content="×" />
-            <Border Margin="8"
-                    Padding="7,4"
-                    HorizontalAlignment="Left"
-                    VerticalAlignment="Bottom"
-                    Background="{StaticResource DarkSurfaceRaisedBrush}"
-                    BorderBrush="{StaticResource DarkBorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="4"
-                    IsHitTestVisible="False">
-                <TextBlock x:Name="PinStatusText"
-                           Foreground="{StaticResource DarkTextSecondaryBrush}"
-                           FontFamily="{StaticResource MonoFont}"
-                           FontSize="10" />
-            </Border>
-        </Grid>
-    </Border>
+
+    <Grid x:Name="RootSurface" Background="Transparent">
+        <!-- 紧凑四周等距 8px 窄白框 + 10px 外圆角 + 6px 图片微圆角，紧贴原图比例零多余死白 -->
+        <Border x:Name="PaperFrame"
+                Margin="14"
+                Padding="8"
+                Background="#FFFFFFFF"
+                BorderBrush="#DDE2E8"
+                BorderThickness="1"
+                CornerRadius="10"
+                Cursor="SizeAll"
+                RenderTransformOrigin="0.5,0.5"
+                MouseLeftButtonDown="PaperFrame_MouseLeftButtonDown"
+                MouseLeftButtonUp="PaperFrame_MouseLeftButtonUp"
+                MouseMove="PaperFrame_MouseMove"
+                LostMouseCapture="PaperFrame_LostMouseCapture"
+                MouseWheel="PinImage_MouseWheel">
+            <Border.RenderTransform>
+                <TransformGroup>
+                    <ScaleTransform x:Name="PaperScale" ScaleX="1" ScaleY="1" />
+                    <RotateTransform x:Name="PaperTilt" Angle="0" />
+                    <TranslateTransform x:Name="PaperLift" X="0" Y="0" />
+                </TransformGroup>
+            </Border.RenderTransform>
+            <Border.Effect>
+                <DropShadowEffect x:Name="PaperShadow"
+                                  BlurRadius="18"
+                                  Direction="270"
+                                  ShadowDepth="4"
+                                  Opacity="0.20"
+                                  Color="#111714" />
+            </Border.Effect>
+
+            <Grid x:Name="PhotoViewport"
+                  SizeChanged="PhotoViewport_SizeChanged">
+                <Image x:Name="PinImage"
+                       Stretch="Fill"
+                       RenderOptions.BitmapScalingMode="HighQuality" />
+
+                <Border x:Name="StatusBadge"
+                        Margin="6"
+                        Padding="7,3"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Bottom"
+                        Background="#CC252A30"
+                        CornerRadius="5"
+                        IsHitTestVisible="False"
+                        Opacity="0">
+                    <TextBlock x:Name="PinStatusText"
+                               Foreground="#F3F5F2"
+                               FontFamily="{StaticResource MonoFont}"
+                               FontSize="10" />
+                </Border>
+            </Grid>
+        </Border>
+
+        <!-- 右下角隐形等比缩放热区（无任何白色点阵图标，仅指针变为 SizeNWSE） -->
+        <Border x:Name="ResizeHotSpot"
+                Width="18"
+                Height="18"
+                Margin="0,0,10,10"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Bottom"
+                Background="#01000000"
+                Cursor="SizeNWSE"
+                MouseLeftButtonDown="ResizeHotSpot_MouseLeftButtonDown"
+                MouseMove="ResizeHotSpot_MouseMove"
+                MouseLeftButtonUp="ResizeHotSpot_MouseLeftButtonUp"
+                LostMouseCapture="ResizeHotSpot_LostMouseCapture" />
+
+        <!-- 顶部圆形悬浮归位按钮：默认隐藏（Opacity=0），鼠标移入桌面卡片平滑淡入 -->
+        <Button x:Name="ReturnPinButton"
+                Margin="0,4,0,0"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Top"
+                Opacity="0"
+                IsHitTestVisible="False"
+                Style="{StaticResource HoverRoundPinButtonStyle}"
+                ToolTipService.InitialShowDelay="380"
+                ToolTip="归位到晾衣绳"
+                AutomationProperties.Name="归位到晾衣绳"
+                RenderTransformOrigin="0.5,0.5"
+                Click="ReturnPinButton_Click">
+            <Button.RenderTransform>
+                <TransformGroup>
+                    <ScaleTransform x:Name="PinButtonScale" ScaleX="1" ScaleY="1" />
+                    <TranslateTransform x:Name="PinButtonLift" X="0" Y="0" />
+                </TransformGroup>
+            </Button.RenderTransform>
+            <Canvas Width="14" Height="14">
+                <Path Data="M 7,11.8 L 7,3.2 M 3.8,6.2 L 7,2.9 L 10.2,6.2"
+                      Stroke="{StaticResource AccentPressedBrush}"
+                      StrokeThickness="1.65"
+                      StrokeStartLineCap="Round"
+                      StrokeEndLineCap="Round"
+                      StrokeLineJoin="Round" />
+                <Path Data="M 3.2,1.8 L 10.8,1.8"
+                      Stroke="#4A525A"
+                      StrokeThickness="1.4"
+                      StrokeStartLineCap="Round"
+                      StrokeEndLineCap="Round" />
+            </Canvas>
+        </Button>
+
+        <Button x:Name="ClosePinButton"
+                Margin="0,7,7,0"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Top"
+                Opacity="0"
+                IsHitTestVisible="False"
+                Style="{StaticResource HoverRoundCloseButtonStyle}"
+                ToolTip="关闭（放入图片篮子）"
+                AutomationProperties.Name="关闭贴图"
+                Click="CloseButton_Click" />
+    </Grid>
 </Window>

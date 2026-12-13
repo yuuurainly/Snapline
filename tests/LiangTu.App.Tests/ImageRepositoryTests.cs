@@ -20,7 +20,7 @@ public sealed class ImageRepositoryTests
 
             repository.Initialize();
 
-            Assert.AreEqual(3, ReadSchemaVersion(databasePath));
+            Assert.AreEqual(4, ReadSchemaVersion(databasePath));
             Assert.HasCount(1, repository.GetAssets());
             Assert.HasCount(1, repository.GetRopeItems());
 
@@ -80,6 +80,49 @@ public sealed class ImageRepositoryTests
     }
 
     [TestMethod]
+    public void DetachAndReattach_PreservesRopeItemIdAndSortOrder()
+    {
+        var directory = CreateTemporaryDirectory();
+        var databasePath = Path.Combine(directory, "liangtu.db");
+        try
+        {
+            var repository = new ImageRepository(databasePath);
+            repository.Initialize();
+            var first = CreateAsset(Guid.NewGuid(), "a.png", "hash-a");
+            var second = CreateAsset(Guid.NewGuid(), "b.png", "hash-b");
+            var third = CreateAsset(Guid.NewGuid(), "c.png", "hash-c");
+            repository.InsertAsset(first);
+            repository.InsertAsset(second);
+            repository.InsertAsset(third);
+            repository.PromoteAssetsToRope([first.Id, second.Id, third.Id]);
+
+            var before = repository.GetRopeItems();
+            var middleRopeId = before[1].Id;
+            var pinId = Guid.NewGuid();
+            repository.UpsertPin(new PinInstanceState(pinId, second.Id, 10, 20, 300, 200, 1, true, DateTimeOffset.UtcNow));
+
+            Assert.IsTrue(repository.DetachRopeItem(second.Id, pinId));
+            var detachedList = repository.GetRopeItems();
+            Assert.HasCount(3, detachedList);
+            Assert.IsTrue(detachedList[1].IsDetached);
+            Assert.AreEqual(pinId, detachedList[1].DetachedPinId);
+            Assert.AreEqual(middleRopeId, detachedList[1].Id);
+
+            Assert.IsTrue(repository.ReattachRopeItem(second.Id));
+            var reattachedList = repository.GetRopeItems();
+            Assert.HasCount(3, reattachedList);
+            Assert.IsFalse(reattachedList[1].IsDetached);
+            Assert.AreEqual(middleRopeId, reattachedList[1].Id);
+            Assert.AreEqual(second.Id, reattachedList[1].Image.Id);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [TestMethod]
     public void Initialize_MigratesVersionTwoAndPreservesRows()
     {
         var directory = CreateTemporaryDirectory();
@@ -91,7 +134,7 @@ public sealed class ImageRepositoryTests
 
             repository.Initialize(@"C:\backups\v2");
 
-            Assert.AreEqual(3, ReadSchemaVersion(databasePath));
+            Assert.AreEqual(4, ReadSchemaVersion(databasePath));
             var asset = repository.GetAssets().Single();
             Assert.IsTrue(asset.IsManaged);
             Assert.HasCount(1, repository.GetRopeItems());
@@ -99,7 +142,7 @@ public sealed class ImageRepositoryTests
             using var connection = new SqliteConnection($"Data Source={databasePath}");
             connection.Open();
             using var command = connection.CreateCommand();
-            command.CommandText = "SELECT backup_path FROM schema_migrations WHERE version = 3;";
+            command.CommandText = "SELECT backup_path FROM schema_migrations WHERE version = 4;";
             Assert.AreEqual(@"C:\backups\v2", command.ExecuteScalar());
         }
         finally

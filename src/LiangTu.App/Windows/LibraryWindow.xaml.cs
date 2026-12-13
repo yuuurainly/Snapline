@@ -1,6 +1,7 @@
 ﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using LiangTu.App.Infrastructure;
 using LiangTu.App.Services;
 using LiangTu.App.ViewModels;
@@ -32,6 +33,7 @@ public partial class LibraryWindow : Window
         };
 
         Loaded += async (_, _) => await RefreshAsync();
+        StateChanged += LibraryWindow_StateChanged;
         _library.AssetUpdated += Library_AssetUpdated;
         _library.RopeChanged += Library_RopeChanged;
         Closed += (_, _) =>
@@ -125,10 +127,87 @@ public partial class LibraryWindow : Window
     private void UpdateEmptyState(int visibleCount)
     {
         EmptyState.Visibility = visibleCount == 0 ? Visibility.Visible : Visibility.Collapsed;
-        EmptyTitle.Text = _pendingOnly ? "没有待挂图片" : "图片篮子还是空的";
+        EmptyTitle.Text = _pendingOnly ? "没有待挂图片" : "图片架子还是空的";
         EmptyDetail.Text = _pendingOnly
             ? "当前图片都已经挂到晾衣绳上。"
             : "截图、剪贴板图片和手动导入会出现在这里。";
+    }
+
+    private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is DependencyObject source && FindAncestor<System.Windows.Controls.Primitives.ButtonBase>(source) is not null)
+        {
+            return;
+        }
+
+        if (e.ClickCount == 2)
+        {
+            ToggleMaximize();
+            e.Handled = true;
+            return;
+        }
+
+        if (e.LeftButton == MouseButtonState.Pressed)
+        {
+            DragMove();
+        }
+    }
+
+    private void MaximizeButton_Click(object sender, RoutedEventArgs e)
+    {
+        ToggleMaximize();
+    }
+
+    private void CloseWindow_Click(object sender, RoutedEventArgs e)
+    {
+        Close();
+    }
+
+    private void ToggleMaximize()
+    {
+        WindowState = WindowState == WindowState.Maximized
+            ? WindowState.Normal
+            : WindowState.Maximized;
+    }
+
+    private void LibraryWindow_StateChanged(object? sender, EventArgs e)
+    {
+        if (WindowState == WindowState.Maximized)
+        {
+            FloatingShell.Margin = new Thickness(6);
+            FloatingShell.CornerRadius = new CornerRadius(0);
+        }
+        else
+        {
+            FloatingShell.Margin = new Thickness(14);
+            FloatingShell.CornerRadius = new CornerRadius(16);
+        }
+    }
+
+    private void CardCheck_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is DependencyObject source && FindAncestor<ListBoxItem>(source) is { } listBoxItem)
+        {
+            listBoxItem.IsSelected = !listBoxItem.IsSelected;
+            AssetList.Focus();
+            e.Handled = true;
+        }
+    }
+
+    private static T? FindAncestor<T>(DependencyObject? current)
+        where T : DependencyObject
+    {
+        while (current is not null)
+        {
+            if (current is T match)
+            {
+                return match;
+            }
+
+            current = VisualTreeHelper.GetParent(current);
+        }
+
+        return null;
     }
 
     private void AllFilter_Click(object sender, RoutedEventArgs e)
@@ -432,16 +511,17 @@ public partial class LibraryWindow : Window
     private void UpdateSelectionState()
     {
         var selected = AssetList.SelectedItems.OfType<LibraryImageViewModel>().ToList();
+        AssetList.Tag = selected.Count > 1 ? "multi" : "single";
         var mountable = selected.Count(item => !item.IsOnRope);
         var unmountable = selected.Count(item => item.IsOnRope);
         SelectionText.Text = selected.Count == 0
-            ? "选择图片后可批量操作"
-            : $"已选 {selected.Count} · 可挂 {mountable} · 可取下 {unmountable}";
+            ? "悬停卡片左上角可勾选多张图片批量操作"
+            : $"已选 {selected.Count} 张 · 可挂回 {mountable} · 可取下 {unmountable}";
         MountSelectedButton.IsEnabled = mountable > 0;
         UnmountSelectedButton.IsEnabled = unmountable > 0;
         DeleteSelectedButton.IsEnabled = selected.Count > 0;
         DeleteSelectedButton.Content = selected.Count > 1
-            ? $"移入回收站 {selected.Count}"
+            ? $"移入回收站 ({selected.Count})"
             : "移入回收站";
     }
 }
