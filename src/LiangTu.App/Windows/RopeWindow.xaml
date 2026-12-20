@@ -70,6 +70,9 @@
           Drop="ExpandedSurface_Drop"
           DragOver="ExpandedSurface_DragOver"
           DragLeave="RopeContent_DragLeave">
+        <Grid.RenderTransform>
+            <TranslateTransform x:Name="RopeSlideTransform" X="0" Y="-204" />
+        </Grid.RenderTransform>
         <controls:RopeRail x:Name="RopeRail"
                            Height="42"
                            Margin="10,0,10,0"
@@ -247,17 +250,10 @@
                         <Grid x:Name="RopePhotoHost"
                               Width="{Binding DisplayWidth}"
                               Height="{Binding DisplayHeight}"
-                              Margin="8,27,8,4"
-                              ClipToBounds="True">
+                              Margin="8,27,8,4">
                             <controls:RoundedImage Source="{Binding Thumbnail}"
-                                                   Background="{StaticResource GlassFrameFillBrush}"
                                                    CornerRadius="{StaticResource RopeCardRadius}"
-                                                   BorderBrush="{StaticResource GlassInnerBorderBrush}"
-                                                   OuterBorderBrush="{StaticResource GlassOuterBorderBrush}"
-                                                   OuterBorderThickness="{StaticResource RopeCardOuterBorder}"
-                                                   OuterEdgeBrush="{StaticResource GlassOuterEdgeBrush}"
-                                                   HighlightBrush="{StaticResource GlassHighlightBrush}"
-                                                   BorderThickness="{StaticResource RopeCardHairline}"
+                                                   OuterBorderThickness="5"
                                                    Stretch="UniformToFill"
                                                    MouseRightButtonUp="RopeImage_MouseRightButtonUp">
                                 <controls:RoundedImage.Style>

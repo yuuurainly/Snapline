@@ -329,6 +329,123 @@ public sealed class ImageLibraryServiceTests
     }
 
     [TestMethod]
+    public void RopeCard_ComputeAdaptiveFrameSize_MatchesLandscapePortraitAndSquareRatios()
+    {
+        var inset2 = LiangTu.App.ViewModels.RopeImageViewModel.PaperFrameInset * 2;
+
+        var (wideW, wideH) = LiangTu.App.ViewModels.RopeImageViewModel.ComputeAdaptiveFrameSize(1600, 900);
+        Assert.AreEqual(86d, wideH, 0.01);
+        Assert.AreEqual(145d, wideW, 1.0);
+        Assert.AreEqual(16d / 9d, (wideW - inset2) / (wideH - inset2), 0.04);
+
+        var (tallW, tallH) = LiangTu.App.ViewModels.RopeImageViewModel.ComputeAdaptiveFrameSize(600, 1200);
+        Assert.AreEqual(0.5d, (tallW - inset2) / (tallH - inset2), 0.04);
+
+        var (sqW, sqH) = LiangTu.App.ViewModels.RopeImageViewModel.ComputeAdaptiveFrameSize(400, 400);
+        Assert.AreEqual(86d, sqW, 0.01);
+        Assert.AreEqual(86d, sqH, 0.01);
+        Assert.AreEqual(1.0d, (sqW - inset2) / (sqH - inset2), 0.02);
+    }
+
+    [TestMethod]
+    public void LibraryAndTrashWindows_InitializeXamlStylesWithoutException()
+    {
+        Exception? failure = null;
+        var thread = new Thread(() =>
+        {
+            var root = Path.Combine(Path.GetTempPath(), $"LiangTuWindowXamlTests_{Guid.NewGuid():N}");
+            var imageDirectory = Path.Combine(root, "images");
+            var thumbnailDirectory = Path.Combine(root, "thumbnails");
+            Directory.CreateDirectory(imageDirectory);
+
+            try
+            {
+                if (System.Windows.Application.Current is null)
+                {
+                    var app = new LiangTu.App.App();
+                    app.InitializeComponent();
+                }
+
+                var appPaths = new AppPaths(root);
+                appPaths.EnsureDirectories();
+                var settingsService = new SettingsService(appPaths);
+                var settings = new TestSettingsAccessor(imageDirectory);
+                var repository = new ImageRepository(Path.Combine(root, "liangtu.db"));
+                var library = new ImageLibraryService(
+                    settings,
+                    repository,
+                    new ThumbnailService(thumbnailDirectory),
+                    appPaths);
+                library.InitializeAsync().GetAwaiter().GetResult();
+                var clipboard = new ClipboardService();
+                var sampleBitmap = CreateBitmap(120, 80, Colors.CornflowerBlue);
+
+                foreach (var theme in new[] { ThemeService.Glass, ThemeService.Paper, ThemeService.Dusk })
+                {
+                    ThemeService.Apply(theme);
+
+                    var settingsWindow = new LiangTu.App.Windows.SettingsWindow(settingsService);
+                    settingsWindow.Close();
+
+                    var libraryWindow = new LiangTu.App.Windows.LibraryWindow(library, clipboard);
+                    libraryWindow.Close();
+
+                    var trashWindow = new LiangTu.App.Windows.TrashWindow(library);
+                    trashWindow.Close();
+
+                    var previewWindow = new LiangTu.App.Windows.PreviewWindow("sample.png", "120 × 80", sampleBitmap);
+                    previewWindow.Close();
+
+                    var trayMenu = new LiangTu.App.Windows.TrayMenuWindow();
+                    trayMenu.ConfigureState(true, true, false, "Alt+S", "F1", "F3");
+                    trayMenu.Close();
+                }
+
+                var (thumbW, thumbH) = LiangTu.App.ViewModels.LibraryImageViewModel.ComputeAdaptiveThumbFrameSize(1600, 900);
+                Assert.AreEqual(16d / 9d, (thumbW - 8) / (thumbH - 8), 0.04);
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+            }
+            finally
+            {
+                SqliteConnection.ClearAllPools();
+                if (Directory.Exists(root))
+                {
+                    Directory.Delete(root, recursive: true);
+                }
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+
+        Assert.IsNull(failure, failure?.ToString());
+    }
+
+    [TestMethod]
+    public async Task BatchRestoreToLibraryOnly_RestoresFilesWithoutMountingOntoRope()
+    {
+        await WithLibraryAsync(async (library, _) =>
+        {
+            var first = await library.ImportBitmapAsync(CreateBitmap(60, 40, Colors.Teal), ImageSourceType.Screenshot);
+            var second = await library.ImportBitmapAsync(CreateBitmap(60, 50, Colors.Peru), ImageSourceType.Screenshot);
+            await library.DeleteAssetsAsync([first, second]);
+            Assert.HasCount(2, await library.GetTrashItemsAsync());
+
+            var restored = await library.RestoreAssetsAsync([first.Id, second.Id], unmountedToLibraryOnly: true);
+
+            Assert.AreEqual(2, restored);
+            Assert.IsEmpty(await library.GetTrashItemsAsync());
+            Assert.IsEmpty(await library.GetRopeItemsAsync());
+            var entries = await library.GetLibraryEntriesAsync();
+            Assert.HasCount(2, entries);
+            Assert.IsTrue(entries.All(e => !e.IsOnRope));
+        });
+    }
+
+    [TestMethod]
     public async Task IntegrityCheck_FlagsMissingFiles_AndDropsOrphanedRopeRows()
     {
         await WithLibraryAsync(async (library, imageDirectory) =>

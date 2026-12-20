@@ -6,7 +6,7 @@
     <sys:Double x:Key="RopeCardRadius">10</sys:Double>
     <sys:Double x:Key="RopeCardHairline">0.85</sys:Double>
     <sys:Double x:Key="RopeCardOuterBorder">3.2</sys:Double>
-    <sys:Double x:Key="RopeCardSpacing">14</sys:Double>
+    <sys:Double x:Key="RopeCardSpacing">12</sys:Double>
     <sys:Double x:Key="RopeCardBaseTop">3</sys:Double>
     <sys:Double x:Key="RopeShadowWidth">26</sys:Double>
     <sys:Double x:Key="RopeShadowHeight">6</sys:Double>

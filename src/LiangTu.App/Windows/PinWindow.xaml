@@ -107,12 +107,11 @@
     </Window.ContextMenu>
 
     <Grid x:Name="RootSurface" Background="Transparent">
-        <!-- 紧凑四周等距 8px 窄白框 + 10px 外圆角 + 6px 图片微圆角，紧贴原图比例零多余死白 -->
+        <!-- 紧凑四周等距 8px 珍珠浅灰相框 + 10px 外圆角 + 6px 图片微凹描边，白底图片亦有清晰层次 -->
         <Border x:Name="PaperFrame"
                 Margin="14"
                 Padding="8"
-                Background="#FFFFFFFF"
-                BorderBrush="#DDE2E8"
+                BorderBrush="#BAC3CF"
                 BorderThickness="1"
                 CornerRadius="10"
                 Cursor="SizeAll"
@@ -122,6 +121,12 @@
                 MouseMove="PaperFrame_MouseMove"
                 LostMouseCapture="PaperFrame_LostMouseCapture"
                 MouseWheel="PinImage_MouseWheel">
+            <Border.Background>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                    <GradientStop Offset="0" Color="#EFF2F6" />
+                    <GradientStop Offset="1" Color="#E3E8EF" />
+                </LinearGradientBrush>
+            </Border.Background>
             <Border.RenderTransform>
                 <TransformGroup>
                     <ScaleTransform x:Name="PaperScale" ScaleX="1" ScaleY="1" />
@@ -134,7 +139,7 @@
                                   BlurRadius="18"
                                   Direction="270"
                                   ShadowDepth="4"
-                                  Opacity="0.20"
+                                  Opacity="0.24"
                                   Color="#111714" />
             </Border.Effect>
 
@@ -143,6 +148,11 @@
                 <Image x:Name="PinImage"
                        Stretch="Fill"
                        RenderOptions.BitmapScalingMode="HighQuality" />
+
+                <Border CornerRadius="6"
+                        BorderBrush="#B0BAC7"
+                        BorderThickness="0.9"
+                        IsHitTestVisible="False" />
 
                 <Border x:Name="StatusBadge"
                         Margin="6"

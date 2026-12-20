@@ -39,7 +39,7 @@ public static class ThemeService
             _ => "Colors.Glass.xaml",
         };
 
-        var source = new Uri($"Themes/{fileName}", UriKind.Relative);
+        var source = new Uri($"pack://application:,,,/LiangTu;component/Themes/{fileName}", UriKind.Absolute);
         var replacement = new ResourceDictionary { Source = source };
         var dictionaries = application.Resources.MergedDictionaries;
         for (var index = 0; index < dictionaries.Count; index++)

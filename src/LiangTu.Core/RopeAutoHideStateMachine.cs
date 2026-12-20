@@ -84,6 +84,13 @@ public sealed class RopeAutoHideStateMachine
         return true;
     }
 
+    public void ForceBeginHide()
+    {
+        State = RopeVisibilityState.Hiding;
+        _interactionDepth = 0;
+        _deadline = null;
+    }
+
     public void CompleteHide()
     {
         State = RopeVisibilityState.Hidden;

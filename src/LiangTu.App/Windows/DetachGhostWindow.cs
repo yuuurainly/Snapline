@@ -53,10 +53,10 @@ public sealed class DetachGhostWindow : Window
             Margin = new Thickness(10),
             Padding = new Thickness(6),
             CornerRadius = new CornerRadius(9),
-            Background = Brushes.White,
-            BorderBrush = new SolidColorBrush(Color.FromRgb(220, 225, 232)),
+            Background = new SolidColorBrush(Color.FromRgb(235, 239, 245)),
+            BorderBrush = new SolidColorBrush(Color.FromRgb(186, 195, 207)),
             BorderThickness = new Thickness(1),
-            Effect = new DropShadowEffect { BlurRadius = 16, Direction = 270, ShadowDepth = 4, Opacity = 0.24 },
+            Effect = new DropShadowEffect { BlurRadius = 16, Direction = 270, ShadowDepth = 4, Opacity = 0.25 },
             Child = photo,
         };
         Content = _frame;

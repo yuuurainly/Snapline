@@ -21,5 +21,6 @@
 
   <ItemGroup>
     <Resource Include="Assets\liangtu.ico" />
+    <Resource Include="Assets\liangtu-256.png" />
   </ItemGroup>
 </Project>

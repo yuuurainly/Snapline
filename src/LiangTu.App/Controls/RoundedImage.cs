@@ -3,8 +3,18 @@ using System.Windows.Media;
 
 namespace LiangTu.App.Controls;
 
+/// <summary>
+/// 珍珠浅灰微层次相框图片控件：无黑边、严格贴合原图比例，同时通过柔和浅灰渐变相框底色、
+/// 外框微高光与内图微凹阴影描边，让纯白背景截图与相框之间拥有清晰层次感。
+/// </summary>
 public sealed class RoundedImage : FrameworkElement
 {
+    private static readonly Brush DefaultPaperBrush = CreateFrozenMatGradient();
+    private static readonly SolidColorBrush DefaultOuterLineBrush = CreateFrozenBrush(Color.FromArgb(215, 181, 191, 204));
+    private static readonly SolidColorBrush DefaultMatInnerRimBrush = CreateFrozenBrush(Color.FromArgb(180, 252, 253, 255));
+    private static readonly SolidColorBrush DefaultInnerShadowBrush = CreateFrozenBrush(Color.FromArgb(38, 26, 36, 51));
+    private static readonly SolidColorBrush DefaultInnerHairlineBrush = CreateFrozenBrush(Color.FromArgb(196, 173, 183, 196));
+
     public static readonly DependencyProperty SourceProperty = DependencyProperty.Register(
         nameof(Source),
         typeof(ImageSource),
@@ -18,7 +28,7 @@ public sealed class RoundedImage : FrameworkElement
         typeof(double),
         typeof(RoundedImage),
         new FrameworkPropertyMetadata(
-            8d,
+            10d,
             FrameworkPropertyMetadataOptions.AffectsRender));
 
     public static readonly DependencyProperty BorderBrushProperty = DependencyProperty.Register(
@@ -26,7 +36,7 @@ public sealed class RoundedImage : FrameworkElement
         typeof(Brush),
         typeof(RoundedImage),
         new FrameworkPropertyMetadata(
-            Brushes.White,
+            DefaultPaperBrush,
             FrameworkPropertyMetadataOptions.AffectsRender));
 
     public static readonly DependencyProperty BorderThicknessProperty = DependencyProperty.Register(
@@ -34,7 +44,7 @@ public sealed class RoundedImage : FrameworkElement
         typeof(double),
         typeof(RoundedImage),
         new FrameworkPropertyMetadata(
-            1d,
+            0.8d,
             FrameworkPropertyMetadataOptions.AffectsRender));
 
     public static readonly DependencyProperty OuterBorderBrushProperty = DependencyProperty.Register(
@@ -42,7 +52,7 @@ public sealed class RoundedImage : FrameworkElement
         typeof(Brush),
         typeof(RoundedImage),
         new FrameworkPropertyMetadata(
-            new SolidColorBrush(Color.FromArgb(160, 50, 61, 67)),
+            DefaultPaperBrush,
             FrameworkPropertyMetadataOptions.AffectsRender));
 
     public static readonly DependencyProperty OuterBorderThicknessProperty = DependencyProperty.Register(
@@ -50,7 +60,7 @@ public sealed class RoundedImage : FrameworkElement
         typeof(double),
         typeof(RoundedImage),
         new FrameworkPropertyMetadata(
-            2.4d,
+            5d,
             FrameworkPropertyMetadataOptions.AffectsRender));
 
     public static readonly DependencyProperty OuterEdgeBrushProperty = DependencyProperty.Register(
@@ -58,7 +68,7 @@ public sealed class RoundedImage : FrameworkElement
         typeof(Brush),
         typeof(RoundedImage),
         new FrameworkPropertyMetadata(
-            new SolidColorBrush(Color.FromArgb(92, 87, 96, 92)),
+            DefaultOuterLineBrush,
             FrameworkPropertyMetadataOptions.AffectsRender));
 
     public static readonly DependencyProperty BackgroundProperty = DependencyProperty.Register(
@@ -66,7 +76,7 @@ public sealed class RoundedImage : FrameworkElement
         typeof(Brush),
         typeof(RoundedImage),
         new FrameworkPropertyMetadata(
-            Brushes.Transparent,
+            DefaultPaperBrush,
             FrameworkPropertyMetadataOptions.AffectsRender));
 
     public static readonly DependencyProperty HighlightBrushProperty = DependencyProperty.Register(
@@ -87,7 +97,10 @@ public sealed class RoundedImage : FrameworkElement
 
     public RoundedImage()
     {
+        UseLayoutRounding = true;
+        SnapsToDevicePixels = true;
         RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.HighQuality);
+        RenderOptions.SetEdgeMode(this, EdgeMode.Unspecified);
     }
 
     public ImageSource? Source
@@ -153,136 +166,130 @@ public sealed class RoundedImage : FrameworkElement
     protected override void OnRender(DrawingContext drawingContext)
     {
         base.OnRender(drawingContext);
-        if (ActualWidth <= 0 || ActualHeight <= 0)
+        if (ActualWidth <= 1 || ActualHeight <= 1)
         {
             return;
         }
 
         var radius = Math.Min(CornerRadius, Math.Min(ActualWidth, ActualHeight) / 2);
-        var outerThickness = Math.Max(1, OuterBorderThickness);
-        var innerInset = Math.Max(1.4, outerThickness + 1.25);
+        var framePad = Math.Max(0, OuterBorderThickness);
+
+        // 1. 铺满珍珠浅灰渐变相纸底板（无深色黑衬底，且与纯白背景截图拉开柔和明度层次）
+        var cardBounds = new Rect(0, 0, ActualWidth, ActualHeight);
+        var paperFill = OuterBorderBrush ?? DefaultPaperBrush;
+        var outerEdgePen = new Pen(OuterEdgeBrush ?? DefaultOuterLineBrush, 1.0);
+        if (outerEdgePen.CanFreeze)
+        {
+            outerEdgePen.Freeze();
+        }
+
+        drawingContext.DrawRoundedRectangle(
+            paperFill,
+            outerEdgePen,
+            new Rect(0.5, 0.5, Math.Max(0, ActualWidth - 1), Math.Max(0, ActualHeight - 1)),
+            Math.Max(1, radius - 0.5),
+            Math.Max(1, radius - 0.5));
+
+        if (ActualWidth > 4 && ActualHeight > 4)
+        {
+            var matRimPen = new Pen(DefaultMatInnerRimBrush, 0.75);
+            matRimPen.Freeze();
+            drawingContext.DrawRoundedRectangle(
+                null,
+                matRimPen,
+                new Rect(1.35, 1.35, Math.Max(0, ActualWidth - 2.7), Math.Max(0, ActualHeight - 2.7)),
+                Math.Max(1, radius - 1.2),
+                Math.Max(1, radius - 1.2));
+        }
+
+        // 2. 计算四周等距内缩的照片视口并圆角裁切绘制原图
         var innerBounds = new Rect(
-            innerInset,
-            innerInset,
-            Math.Max(0, ActualWidth - (innerInset * 2)),
-            Math.Max(0, ActualHeight - (innerInset * 2)));
-        var innerRadius = Math.Max(1, radius - innerInset);
-        var clip = new RectangleGeometry(innerBounds, innerRadius, innerRadius);
-
-        if (Source is not null && Source.Width > 0 && Source.Height > 0)
-        {
-            var scale = Stretch == Stretch.Uniform
-                ? Math.Min(innerBounds.Width / Source.Width, innerBounds.Height / Source.Height)
-                : Math.Max(innerBounds.Width / Source.Width, innerBounds.Height / Source.Height);
-            var width = Source.Width * scale;
-            var height = Source.Height * scale;
-            var destination = new Rect(
-                innerBounds.X + ((innerBounds.Width - width) / 2),
-                innerBounds.Y + ((innerBounds.Height - height) / 2),
-                width,
-                height);
-
-            drawingContext.PushClip(clip);
-            drawingContext.DrawRoundedRectangle(
-                Background,
-                null,
-                innerBounds,
-                innerRadius,
-                innerRadius);
-            drawingContext.DrawImage(Source, destination);
-            drawingContext.Pop();
-        }
-        else
-        {
-            drawingContext.DrawRoundedRectangle(
-                Background,
-                null,
-                innerBounds,
-                innerRadius,
-                innerRadius);
-        }
-
-        if (BorderThickness <= 0 || BorderBrush is null)
+            framePad,
+            framePad,
+            Math.Max(0, ActualWidth - (framePad * 2)),
+            Math.Max(0, ActualHeight - (framePad * 2)));
+        if (innerBounds.Width <= 0.5 || innerBounds.Height <= 0.5)
         {
             return;
         }
 
-        var outerInset = outerThickness / 2;
-        var outerBounds = new Rect(
-            outerInset,
-            outerInset,
-            Math.Max(0, ActualWidth - outerThickness),
-            Math.Max(0, ActualHeight - outerThickness));
-        drawingContext.DrawRoundedRectangle(
-            null,
-            new Pen(OuterBorderBrush, outerThickness),
-            outerBounds,
-            Math.Max(1, radius - outerInset),
-            Math.Max(1, radius - outerInset));
+        var innerRadius = Math.Max(1.5, radius - (framePad * 0.82));
+        var clip = new RectangleGeometry(innerBounds, innerRadius, innerRadius);
+        clip.Freeze();
 
-        var edgeInset = 0.35;
-        drawingContext.DrawRoundedRectangle(
-            null,
-            new Pen(OuterEdgeBrush, 0.65),
-            new Rect(
-                edgeInset,
-                edgeInset,
-                Math.Max(0, ActualWidth - (edgeInset * 2)),
-                Math.Max(0, ActualHeight - (edgeInset * 2))),
-            Math.Max(1, radius - edgeInset),
-            Math.Max(1, radius - edgeInset));
-
-        var innerPenInset = outerThickness + (BorderThickness / 2);
-        var highlightBounds = new Rect(
-            innerPenInset,
-            innerPenInset,
-            Math.Max(0, ActualWidth - (innerPenInset * 2)),
-            Math.Max(0, ActualHeight - (innerPenInset * 2)));
-        drawingContext.DrawRoundedRectangle(
-            null,
-            new Pen(BorderBrush, BorderThickness),
-            highlightBounds,
-            Math.Max(1, radius - innerPenInset),
-            Math.Max(1, radius - innerPenInset));
-
-        if (HighlightBrush is not null)
+        if (Source is not null && Source.Width > 0 && Source.Height > 0)
         {
-            DrawSpecularHighlight(drawingContext, radius, outerThickness + BorderThickness);
+            Rect destination;
+            if (Stretch == Stretch.Fill)
+            {
+                destination = innerBounds;
+            }
+            else
+            {
+                var scale = Stretch == Stretch.Uniform
+                    ? Math.Min(innerBounds.Width / Source.Width, innerBounds.Height / Source.Height)
+                    : Math.Max(innerBounds.Width / Source.Width, innerBounds.Height / Source.Height);
+                // 微微外扩 0.35 DIP 被 clip 干净收边，彻底消灭高 DPI 缩放下边缘亚像素缝隙
+                var width = (Source.Width * scale) + 0.35;
+                var height = (Source.Height * scale) + 0.35;
+                destination = new Rect(
+                    innerBounds.X + ((innerBounds.Width - width) / 2),
+                    innerBounds.Y + ((innerBounds.Height - height) / 2),
+                    width,
+                    height);
+            }
+
+            drawingContext.PushClip(clip);
+            drawingContext.DrawImage(Source, destination);
+
+            // 内图边缘极柔和微凹内阴影 + 浅灰交界细线，让纯白背景截图与浅灰相框层次分明且零黑边
+            var innerShadowPen = new Pen(DefaultInnerShadowBrush, 1.6);
+            innerShadowPen.Freeze();
+            drawingContext.DrawRoundedRectangle(
+                null,
+                innerShadowPen,
+                innerBounds,
+                innerRadius,
+                innerRadius);
+            drawingContext.Pop();
+
+            var innerPen = new Pen(DefaultInnerHairlineBrush, 0.85);
+            innerPen.Freeze();
+            drawingContext.DrawRoundedRectangle(
+                null,
+                innerPen,
+                innerBounds,
+                innerRadius,
+                innerRadius);
+        }
+        else
+        {
+            drawingContext.DrawRoundedRectangle(
+                Background ?? DefaultPaperBrush,
+                null,
+                cardBounds,
+                radius,
+                radius);
         }
     }
 
-    private void DrawSpecularHighlight(
-        DrawingContext drawingContext,
-        double radius,
-        double inset)
+    private static Brush CreateFrozenMatGradient()
     {
-        var left = inset + 1;
-        var top = inset + 1;
-        var right = Math.Max(left + 1, ActualWidth - inset - 1);
-        var corner = Math.Max(1, radius - inset);
-        var geometry = new StreamGeometry();
-        using (var context = geometry.Open())
+        var gradient = new LinearGradientBrush
         {
-            context.BeginFigure(
-                new Point(left + corner, top),
-                isFilled: false,
-                isClosed: false);
-            context.LineTo(new Point(right - corner, top), true, true);
-            context.QuadraticBezierTo(
-                new Point(right, top),
-                new Point(right, top + corner),
-                true,
-                true);
-        }
+            StartPoint = new Point(0, 0),
+            EndPoint = new Point(0, 1),
+        };
+        gradient.GradientStops.Add(new GradientStop(Color.FromRgb(239, 242, 246), 0.0));
+        gradient.GradientStops.Add(new GradientStop(Color.FromRgb(227, 232, 239), 1.0));
+        gradient.Freeze();
+        return gradient;
+    }
 
-        geometry.Freeze();
-        drawingContext.DrawGeometry(
-            null,
-            new Pen(HighlightBrush, 0.9)
-            {
-                StartLineCap = PenLineCap.Round,
-                EndLineCap = PenLineCap.Round,
-            },
-            geometry);
+    private static SolidColorBrush CreateFrozenBrush(Color color)
+    {
+        var brush = new SolidColorBrush(color);
+        brush.Freeze();
+        return brush;
     }
 }

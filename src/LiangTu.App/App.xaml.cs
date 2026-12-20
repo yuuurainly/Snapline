@@ -195,7 +195,7 @@ public partial class App : Application
         {
             if (_rope.IsExpanded)
             {
-                _rope.HideImmediately();
+                _rope.HideRopeAnimated();
             }
             else
             {

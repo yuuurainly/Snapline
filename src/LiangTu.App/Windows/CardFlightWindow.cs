@@ -15,8 +15,8 @@ namespace LiangTu.App.Windows;
 /// </summary>
 public sealed class CardFlightWindow : Window
 {
-    private static readonly SolidColorBrush FrameFillBrush = CreateFrozenBrush(Color.FromArgb(248, 255, 255, 255));
-    private static readonly SolidColorBrush FrameBorderBrush = CreateFrozenBrush(Color.FromRgb(220, 225, 233));
+    private static readonly SolidColorBrush FrameFillBrush = CreateFrozenBrush(Color.FromArgb(248, 234, 238, 244));
+    private static readonly SolidColorBrush FrameBorderBrush = CreateFrozenBrush(Color.FromRgb(186, 195, 207));
     private static readonly SolidColorBrush PinBodyBrush = CreateFrozenBrush(Color.FromRgb(183, 135, 89));
     private static readonly SolidColorBrush PinBorderBrush = CreateFrozenBrush(Color.FromRgb(122, 74, 45));
     private static readonly SolidColorBrush PinSpringBrush = CreateFrozenBrush(Color.FromRgb(110, 102, 95));

@@ -1,0 +1,184 @@
+<Window x:Class="LiangTu.App.Windows.TrayMenuWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="晾图托盘菜单"
+        Width="224"
+        SizeToContent="Height"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ShowInTaskbar="False"
+        Topmost="True"
+        Style="{StaticResource BaseWindowStyle}"
+        PreviewKeyDown="Window_PreviewKeyDown"
+        Deactivated="Window_Deactivated">
+    <Window.Resources>
+        <Style x:Key="TraySeparatorStyle" TargetType="{x:Type Border}">
+            <Setter Property="Height" Value="1" />
+            <Setter Property="Margin" Value="8,4" />
+            <Setter Property="Background" Value="{StaticResource BorderBrush}" />
+            <Setter Property="Opacity" Value="0.78" />
+        </Style>
+    </Window.Resources>
+
+    <!-- 外留 12px 阴影边距，内层菜单主体严格宽 200px、圆角 12px、内边距 5px -->
+    <Border x:Name="MenuCard"
+            Width="200"
+            Margin="12"
+            Padding="5"
+            Background="{StaticResource FrostedOverlayBrush}"
+            BorderBrush="{StaticResource BorderStrongBrush}"
+            BorderThickness="1"
+            CornerRadius="12"
+            Opacity="0"
+            RenderTransformOrigin="0.5,1">
+        <Border.RenderTransform>
+            <TranslateTransform x:Name="MenuSlideTransform" Y="6" />
+        </Border.RenderTransform>
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="22"
+                              Direction="270"
+                              ShadowDepth="6"
+                              Opacity="0.22"
+                              Color="#0E131A" />
+        </Border.Effect>
+
+        <Grid>
+            <!-- 1px 极细微光内描边 -->
+            <Border Margin="-5"
+                    CornerRadius="11"
+                    BorderBrush="{StaticResource SpecularHighlightBrush}"
+                    BorderThickness="1"
+                    Panel.ZIndex="10"
+                    IsHitTestVisible="False" />
+
+            <!-- 内缩圆角高亮跟随底块（圆角 7px） -->
+            <Border x:Name="HoverHighlightPill"
+                    Height="30"
+                    VerticalAlignment="Top"
+                    Background="{StaticResource AccentSoftBrush}"
+                    CornerRadius="7"
+                    Opacity="0"
+                    IsHitTestVisible="False">
+                <Border.RenderTransform>
+                    <TranslateTransform x:Name="HoverHighlightSlide" Y="0" />
+                </Border.RenderTransform>
+            </Border>
+
+            <!-- 紧凑功能列表（无任何多余头部大卡片） -->
+            <StackPanel x:Name="ItemsStack" MouseLeave="ItemsStack_MouseLeave">
+                <Border x:Name="ToggleRopeRow" Tag="toggle-rope" Background="Transparent" Height="30" Padding="9,0" Cursor="Hand"
+                        MouseEnter="MenuRow_MouseEnter" MouseLeftButtonUp="MenuRow_MouseLeftButtonUp">
+                    <TextBlock x:Name="ToggleRopeLabel" VerticalAlignment="Center" FontSize="12.5" FontWeight="Medium" Foreground="{StaticResource InkBrush}" Text="隐藏晾衣绳" />
+                </Border>
+
+                <Border Style="{StaticResource TraySeparatorStyle}" />
+
+                <Border Tag="region-shot" Background="Transparent" Height="30" Padding="9,0" Cursor="Hand"
+                        MouseEnter="MenuRow_MouseEnter" MouseLeftButtonUp="MenuRow_MouseLeftButtonUp">
+                    <Grid VerticalAlignment="Center">
+                        <TextBlock FontSize="12.5" Foreground="{StaticResource InkBrush}" Text="区域截图" />
+                        <TextBlock x:Name="RegionShortcutText" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                   FontFamily="{StaticResource MonoFont}" FontSize="11" Foreground="{StaticResource InkSecondaryBrush}" Text="Alt+S" />
+                    </Grid>
+                </Border>
+
+                <Border Tag="window-shot" Background="Transparent" Height="30" Padding="9,0" Cursor="Hand"
+                        MouseEnter="MenuRow_MouseEnter" MouseLeftButtonUp="MenuRow_MouseLeftButtonUp">
+                    <Grid VerticalAlignment="Center">
+                        <TextBlock FontSize="12.5" Foreground="{StaticResource InkBrush}" Text="窗口截图" />
+                        <TextBlock x:Name="WindowShortcutText" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                   FontFamily="{StaticResource MonoFont}" FontSize="11" Foreground="{StaticResource InkSecondaryBrush}" Text="F1" />
+                    </Grid>
+                </Border>
+
+                <Border Tag="pin-clipboard" Background="Transparent" Height="30" Padding="9,0" Cursor="Hand"
+                        MouseEnter="MenuRow_MouseEnter" MouseLeftButtonUp="MenuRow_MouseLeftButtonUp">
+                    <Grid VerticalAlignment="Center">
+                        <TextBlock FontSize="12.5" Foreground="{StaticResource InkBrush}" Text="剪贴板贴图" />
+                        <TextBlock x:Name="PinShortcutText" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                   FontFamily="{StaticResource MonoFont}" FontSize="11" Foreground="{StaticResource InkSecondaryBrush}" Text="F3" />
+                    </Grid>
+                </Border>
+
+                <Border Style="{StaticResource TraySeparatorStyle}" />
+
+                <Border Tag="library" Background="Transparent" Height="30" Padding="9,0" Cursor="Hand"
+                        MouseEnter="MenuRow_MouseEnter" MouseLeftButtonUp="MenuRow_MouseLeftButtonUp">
+                    <TextBlock VerticalAlignment="Center" FontSize="12.5" Foreground="{StaticResource InkBrush}" Text="打开图片库" />
+                </Border>
+
+                <Border Tag="import" Background="Transparent" Height="30" Padding="9,0" Cursor="Hand"
+                        MouseEnter="MenuRow_MouseEnter" MouseLeftButtonUp="MenuRow_MouseLeftButtonUp">
+                    <TextBlock VerticalAlignment="Center" FontSize="12.5" Foreground="{StaticResource InkBrush}" Text="导入图片" />
+                </Border>
+
+                <Border Tag="open-folder" Background="Transparent" Height="30" Padding="9,0" Cursor="Hand"
+                        MouseEnter="MenuRow_MouseEnter" MouseLeftButtonUp="MenuRow_MouseLeftButtonUp">
+                    <TextBlock VerticalAlignment="Center" FontSize="12.5" Foreground="{StaticResource InkBrush}" Text="打开图片目录" />
+                </Border>
+
+                <Border Tag="trash" Background="Transparent" Height="30" Padding="9,0" Cursor="Hand"
+                        MouseEnter="MenuRow_MouseEnter" MouseLeftButtonUp="MenuRow_MouseLeftButtonUp">
+                    <TextBlock VerticalAlignment="Center" FontSize="12.5" Foreground="{StaticResource InkBrush}" Text="回收站" />
+                </Border>
+
+                <Border Style="{StaticResource TraySeparatorStyle}" />
+
+                <Border Tag="auto-collect" Background="Transparent" Height="30" Padding="9,0" Cursor="Hand"
+                        MouseEnter="MenuRow_MouseEnter" MouseLeftButtonUp="MenuRow_MouseLeftButtonUp">
+                    <Grid VerticalAlignment="Center">
+                        <TextBlock FontSize="12.5" Foreground="{StaticResource InkBrush}" Text="自动收集图片" />
+                        <Path x:Name="AutoCollectCheckMark"
+                              Width="10"
+                              Height="8"
+                              HorizontalAlignment="Right"
+                              VerticalAlignment="Center"
+                              Data="M 1.2,4.2 L 3.8,6.8 L 8.6,1.4"
+                              Stroke="{StaticResource AccentBrush}"
+                              StrokeThickness="1.7"
+                              StrokeStartLineCap="Round"
+                              StrokeEndLineCap="Round"
+                              StrokeLineJoin="Round" />
+                    </Grid>
+                </Border>
+
+                <Border Tag="startup" Background="Transparent" Height="30" Padding="9,0" Cursor="Hand"
+                        MouseEnter="MenuRow_MouseEnter" MouseLeftButtonUp="MenuRow_MouseLeftButtonUp">
+                    <Grid VerticalAlignment="Center">
+                        <TextBlock FontSize="12.5" Foreground="{StaticResource InkBrush}" Text="开机启动" />
+                        <Path x:Name="StartupCheckMark"
+                              Width="10"
+                              Height="8"
+                              HorizontalAlignment="Right"
+                              VerticalAlignment="Center"
+                              Data="M 1.2,4.2 L 3.8,6.8 L 8.6,1.4"
+                              Stroke="{StaticResource AccentBrush}"
+                              StrokeThickness="1.7"
+                              StrokeStartLineCap="Round"
+                              StrokeEndLineCap="Round"
+                              StrokeLineJoin="Round" />
+                    </Grid>
+                </Border>
+
+                <Border Tag="settings" Background="Transparent" Height="30" Padding="9,0" Cursor="Hand"
+                        MouseEnter="MenuRow_MouseEnter" MouseLeftButtonUp="MenuRow_MouseLeftButtonUp">
+                    <TextBlock VerticalAlignment="Center" FontSize="12.5" Foreground="{StaticResource InkBrush}" Text="设置" />
+                </Border>
+
+                <Border Tag="help" Background="Transparent" Height="30" Padding="9,0" Cursor="Hand"
+                        MouseEnter="MenuRow_MouseEnter" MouseLeftButtonUp="MenuRow_MouseLeftButtonUp">
+                    <TextBlock VerticalAlignment="Center" FontSize="12.5" Foreground="{StaticResource InkBrush}" Text="帮助与快捷键" />
+                </Border>
+
+                <Border Style="{StaticResource TraySeparatorStyle}" />
+
+                <Border Tag="exit" Background="Transparent" Height="30" Padding="9,0" Cursor="Hand"
+                        MouseEnter="MenuRow_MouseEnter" MouseLeftButtonUp="MenuRow_MouseLeftButtonUp">
+                    <TextBlock x:Name="ExitLabel" VerticalAlignment="Center" FontSize="12.5" Foreground="{StaticResource DangerBrush}" Text="退出晾图" />
+                </Border>
+            </StackPanel>
+        </Grid>
+    </Border>
+</Window>

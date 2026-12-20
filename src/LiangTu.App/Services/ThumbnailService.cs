@@ -6,8 +6,8 @@ namespace LiangTu.App.Services;
 
 public sealed class ThumbnailService
 {
-    private const int ThumbnailWidth = 320;
-    private const int ThumbnailHeight = 220;
+    private const int ThumbnailMaxWidth = 360;
+    private const int ThumbnailMaxHeight = 260;
     private readonly string _thumbnailDirectory;
 
     public ThumbnailService(string thumbnailDirectory)
@@ -50,7 +50,7 @@ public sealed class ThumbnailService
         Directory.CreateDirectory(_thumbnailDirectory);
         var cachePath = Path.Combine(
             _thumbnailDirectory,
-            $"{asset.Id:N}-{asset.ContentHash[..12]}.png");
+            $"{asset.Id:N}-{asset.ContentHash[..12]}-v2.png");
 
         if (File.Exists(cachePath))
         {
@@ -64,8 +64,10 @@ public sealed class ThumbnailService
             }
         }
 
-        var source = ImageCodec.Load(asset.FilePath, ThumbnailWidth);
-        var thumbnailBytes = ImageCodec.EncodeThumbnail(source, ThumbnailWidth, ThumbnailHeight);
+        // 仅在原图明显大于目标宽度时才设 DecodePixelWidth，避免窄竖图被放缩失真或产生黑边
+        int? decodeWidth = asset.PixelWidth > ThumbnailMaxWidth * 2 ? ThumbnailMaxWidth * 2 : null;
+        var source = ImageCodec.Load(asset.FilePath, decodeWidth);
+        var thumbnailBytes = ImageCodec.EncodeThumbnail(source, ThumbnailMaxWidth, ThumbnailMaxHeight);
         var temporaryPath = cachePath + ".tmp";
         File.WriteAllBytes(temporaryPath, thumbnailBytes);
         File.Move(temporaryPath, cachePath, overwrite: true);

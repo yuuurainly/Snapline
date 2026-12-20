@@ -240,7 +240,7 @@ public sealed class ImageLibraryService
             : await PermanentlyDeleteAssetsAsync(expired);
     }
 
-    public async Task<int> RestoreAssetsAsync(IReadOnlyCollection<Guid> imageIds)
+    public async Task<int> RestoreAssetsAsync(IReadOnlyCollection<Guid> imageIds, bool unmountedToLibraryOnly = false)
     {
         if (imageIds.Count == 0)
         {
@@ -250,12 +250,13 @@ public sealed class ImageLibraryService
         await _importGate.WaitAsync();
         try
         {
+            var distinctIds = imageIds.Distinct().ToList();
             var prepared = await Task.Run(() =>
             {
                 var restores = new List<PreparedRestore>();
                 try
                 {
-                    foreach (var imageId in imageIds.Distinct())
+                    foreach (var imageId in distinctIds)
                     {
                         var trash = _repository.GetTrashItem(imageId)
                                     ?? throw new InvalidOperationException("图片不在回收站中。");
@@ -263,6 +264,11 @@ public sealed class ImageLibraryService
                     }
 
                     _repository.RestoreAssets(restores.Select(entry => entry.Restore).ToList());
+                    if (unmountedToLibraryOnly)
+                    {
+                        _repository.RemoveAssetsFromRope(distinctIds);
+                    }
+
                     return restores;
                 }
                 catch

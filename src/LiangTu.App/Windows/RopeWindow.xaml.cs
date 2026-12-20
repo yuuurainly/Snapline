@@ -108,6 +108,8 @@ public partial class RopeWindow : Window
         _visibleTop = monitorTop;
         _hiddenTop = Top;
         Width = _monitor.Bounds.Width / _monitor.Scale;
+        RopeContent.Opacity = 0;
+        RopeSlideTransform.Y = -ContentHeight;
         IsHitTestVisible = false;
 
         _hideTimer = new DispatcherTimer(DispatcherPriority.Background)
@@ -191,7 +193,12 @@ public partial class RopeWindow : Window
 
     public void ShowRope()
     {
-        if (_visibility.IsVisible)
+        if (_visibility.IsVisible && !_windowAnimationRunning)
+        {
+            return;
+        }
+
+        if (_visibility.State == RopeVisibilityState.Revealing && _windowAnimationRunning)
         {
             return;
         }
@@ -203,13 +210,29 @@ public partial class RopeWindow : Window
         _ = RefreshAsync();
     }
 
+    public void HideRopeAnimated()
+    {
+        if (!_visibility.IsVisible && _visibility.State != RopeVisibilityState.Revealing)
+        {
+            return;
+        }
+
+        CloseCardActionsDock(immediate: true);
+        EndScrollInteraction();
+        _hideTimer.Stop();
+        _visibility.ForceBeginHide();
+        PlayReturnAnimation();
+    }
+
     public void HideImmediately()
     {
         CloseCardActionsDock(immediate: true);
         EndScrollInteraction();
         _visibility.HideImmediately();
         _hideTimer.Stop();
-        StopTopAnimation();
+        StopRevealMotion(preserveCurrent: false);
+        RopeSlideTransform.Y = -ContentHeight;
+        RopeContent.Opacity = 0;
         Top = _hiddenTop;
         IsHitTestVisible = false;
         _windowAnimationRunning = false;
@@ -768,16 +791,38 @@ public partial class RopeWindow : Window
             return;
         }
 
-        StopTopAnimation();
+        StopRevealMotion(preserveCurrent: false);
         ApplyMonitorGeometry(monitor);
-        Top = _visibility.IsVisible ? _visibleTop : _hiddenTop;
+        if (_visibility.IsVisible)
+        {
+            Top = _visibleTop;
+            RopeSlideTransform.Y = 0;
+            RopeContent.Opacity = 1;
+        }
+        else
+        {
+            Top = _hiddenTop;
+            RopeSlideTransform.Y = -ContentHeight;
+            RopeContent.Opacity = 0;
+        }
     }
 
     private void PositionOnActiveMonitor()
     {
         ApplyMonitorGeometry(ScreenGeometry.GetMonitorFromCursor());
-        StopTopAnimation();
-        Top = _visibility.IsVisible ? _visibleTop : _hiddenTop;
+        StopRevealMotion(preserveCurrent: false);
+        if (_visibility.IsVisible)
+        {
+            Top = _visibleTop;
+            RopeSlideTransform.Y = 0;
+            RopeContent.Opacity = 1;
+        }
+        else
+        {
+            Top = _hiddenTop;
+            RopeSlideTransform.Y = -ContentHeight;
+            RopeContent.Opacity = 0;
+        }
     }
 
     private void ApplyMonitorGeometry(MonitorGeometry monitor)
@@ -813,15 +858,25 @@ public partial class RopeWindow : Window
 
     private void PlayDropAnimation()
     {
-        var startTop = StopTopAnimation(preserveCurrent: true);
-        Top = startTop;
+        var (currentY, currentOpacity) = StopRevealMotion(preserveCurrent: true);
+        // 若此前窗口处于休眠隐藏位，先将窗口定位到顶部可视锚点并从顶部外侧滑入
+        if (Top < _visibleTop - 1)
+        {
+            Top = _visibleTop;
+            currentY = -ContentHeight;
+            currentOpacity = 0;
+            RopeSlideTransform.Y = currentY;
+            RopeContent.Opacity = currentOpacity;
+        }
+
         IsHitTestVisible = true;
         _windowAnimationRunning = true;
         _hotZone?.SetContentVisible(true);
 
         if (!ShouldAnimate)
         {
-            Top = _visibleTop;
+            RopeSlideTransform.Y = 0;
+            RopeContent.Opacity = 1;
             _windowAnimationRunning = false;
             _visibility.CompleteShow(DateTimeOffset.UtcNow);
             PlayPendingHangAnimations();
@@ -829,50 +884,65 @@ public partial class RopeWindow : Window
         }
 
         var version = ++_animationVersion;
-        var topAnimation = new DoubleAnimationUsingKeyFrames
+        var progressLeft = Math.Clamp(Math.Abs(currentY) / ContentHeight, 0.25, 1.0);
+        var slideDuration = TimeSpan.FromMilliseconds(Math.Round(240 * progressLeft));
+        var fadeDuration = TimeSpan.FromMilliseconds(Math.Max(60, Math.Round(120 * (1.0 - Math.Clamp(currentOpacity, 0, 1)))));
+
+        var slideAnim = new DoubleAnimation(currentY, 0, slideDuration)
         {
-            Duration = TimeSpan.FromMilliseconds(380),
+            EasingFunction = new QuinticEase { EasingMode = EasingMode.EaseOut },
             FillBehavior = FillBehavior.HoldEnd,
         };
-        topAnimation.KeyFrames.Add(new SplineDoubleKeyFrame(
-            _visibleTop + 5,
-            KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(292)),
-            new KeySpline(0.18, 0.86, 0.26, 1)));
-        topAnimation.KeyFrames.Add(new SplineDoubleKeyFrame(
-            _visibleTop - 1.2,
-            KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(340)),
-            new KeySpline(0.4, 0, 0.55, 1)));
-        topAnimation.KeyFrames.Add(new SplineDoubleKeyFrame(
-            _visibleTop,
-            KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(380)),
-            new KeySpline(0.25, 0.7, 0.35, 1)));
-        topAnimation.Completed += (_, _) =>
+        var fadeAnim = new DoubleAnimation(currentOpacity, 1, fadeDuration)
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+            FillBehavior = FillBehavior.HoldEnd,
+        };
+
+        slideAnim.Completed += (_, _) =>
         {
             if (version != _animationVersion)
             {
                 return;
             }
 
-            BeginAnimation(TopProperty, null);
+            RopeSlideTransform.BeginAnimation(TranslateTransform.YProperty, null);
+            RopeContent.BeginAnimation(UIElement.OpacityProperty, null);
+            RopeSlideTransform.Y = 0;
+            RopeContent.Opacity = 1;
             Top = _visibleTop;
             IsHitTestVisible = true;
             _windowAnimationRunning = false;
             _visibility.CompleteShow(DateTimeOffset.UtcNow);
+            PlayRevealCardsSway();
             PlayPendingHangAnimations();
         };
-        BeginAnimation(TopProperty, topAnimation);
+
+        RopeContent.BeginAnimation(UIElement.OpacityProperty, fadeAnim);
+        RopeSlideTransform.BeginAnimation(TranslateTransform.YProperty, slideAnim);
     }
 
     private void PlayReturnAnimation()
     {
         CloseCardActionsDock(immediate: true);
-        var startTop = StopTopAnimation(preserveCurrent: true);
-        Top = startTop;
+        var (currentY, currentOpacity) = StopRevealMotion(preserveCurrent: true);
+        if (Top < _visibleTop - 1)
+        {
+            RopeSlideTransform.Y = -ContentHeight;
+            RopeContent.Opacity = 0;
+            _hotZone?.SetContentVisible(false);
+            _windowAnimationRunning = false;
+            _visibility.CompleteHide();
+            return;
+        }
+
         IsHitTestVisible = false;
         _windowAnimationRunning = true;
 
         if (!ShouldAnimate)
         {
+            RopeSlideTransform.Y = -ContentHeight;
+            RopeContent.Opacity = 0;
             Top = _hiddenTop;
             _hotZone?.SetContentVisible(false);
             _windowAnimationRunning = false;
@@ -881,40 +951,117 @@ public partial class RopeWindow : Window
         }
 
         var version = ++_animationVersion;
-        var topAnimation = new DoubleAnimation
+        var progressLeft = Math.Clamp(1.0 - (Math.Abs(currentY) / ContentHeight), 0.25, 1.0);
+        var slideDuration = TimeSpan.FromMilliseconds(Math.Round(200 * progressLeft));
+        var fadeDuration = TimeSpan.FromMilliseconds(Math.Max(70, Math.Round(175 * progressLeft)));
+
+        var slideAnim = new DoubleAnimation(currentY, -ContentHeight, slideDuration)
         {
-            To = _hiddenTop,
-            Duration = TimeSpan.FromMilliseconds(300),
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn },
             FillBehavior = FillBehavior.HoldEnd,
         };
-        topAnimation.Completed += (_, _) =>
+        var fadeAnim = new DoubleAnimation(currentOpacity, 0, fadeDuration)
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn },
+            FillBehavior = FillBehavior.HoldEnd,
+        };
+
+        slideAnim.Completed += (_, _) =>
         {
             if (version != _animationVersion)
             {
                 return;
             }
 
-            BeginAnimation(TopProperty, null);
+            RopeSlideTransform.BeginAnimation(TranslateTransform.YProperty, null);
+            RopeContent.BeginAnimation(UIElement.OpacityProperty, null);
+            RopeSlideTransform.Y = -ContentHeight;
+            RopeContent.Opacity = 0;
             Top = _hiddenTop;
             _hotZone?.SetContentVisible(false);
             _windowAnimationRunning = false;
             _visibility.CompleteHide();
         };
-        BeginAnimation(TopProperty, topAnimation);
+
+        RopeContent.BeginAnimation(UIElement.OpacityProperty, fadeAnim);
+        RopeSlideTransform.BeginAnimation(TranslateTransform.YProperty, slideAnim);
     }
 
-    private double StopTopAnimation(bool preserveCurrent = false)
+    private (double CurrentY, double CurrentOpacity) StopRevealMotion(bool preserveCurrent = false)
     {
-        var currentTop = Top;
+        var currentY = RopeSlideTransform.Y;
+        var currentOpacity = RopeContent.Opacity;
         _animationVersion++;
         BeginAnimation(TopProperty, null);
+        RopeSlideTransform.BeginAnimation(TranslateTransform.YProperty, null);
+        RopeContent.BeginAnimation(UIElement.OpacityProperty, null);
         if (preserveCurrent)
         {
-            Top = currentTop;
+            RopeSlideTransform.Y = currentY;
+            RopeContent.Opacity = currentOpacity;
         }
 
-        return currentTop;
+        return (currentY, currentOpacity);
+    }
+
+    /// <summary>
+    /// 晾衣绳下滑到位瞬间，为挂在绳上的可见卡片叠加轻量阻尼摆动（±1.6°~2.3° 错相，300ms 衰减归稳）。
+    /// </summary>
+    private void PlayRevealCardsSway()
+    {
+        if (!ShouldAnimate || _visibleRopeItems.Count == 0)
+        {
+            return;
+        }
+
+        var viewport = Math.Max(1, RopeList.ActualWidth);
+        var swayOrder = 0;
+        foreach (var item in _visibleRopeItems)
+        {
+            if (_pendingHangImageIds.Contains(item.Id)
+                || RopeList.ItemContainerGenerator.ContainerFromItem(item) is not ListBoxItem container
+                || FindTemplateElement<Grid>(container, "RopeCardRoot") is not { } card
+                || card.IsMouseOver)
+            {
+                continue;
+            }
+
+            // 仅对当前视口可见区内的卡片施加微晃，避免大列表无意义动画开销
+            var posInList = container.TranslatePoint(new Point(0, 0), RopeList);
+            if (posInList.X + container.ActualWidth < -24 || posInList.X > viewport + 24)
+            {
+                continue;
+            }
+
+            var restingTilt = StaticTiltForId(item.Id);
+            var (_, rotation) = EnsureCardVisualTransform(card);
+            var phaseDelay = TimeSpan.FromMilliseconds(Math.Min(72, swayOrder * 14));
+            var direction = (swayOrder % 2 == 0) ? 1.0 : -1.0;
+            var amplitude = 1.7 + ((swayOrder % 3) * 0.35);
+            swayOrder++;
+
+            var sway = new DoubleAnimationUsingKeyFrames
+            {
+                Duration = TimeSpan.FromMilliseconds(300),
+                BeginTime = phaseDelay,
+            };
+            sway.KeyFrames.Add(new EasingDoubleKeyFrame(
+                restingTilt + (direction * amplitude),
+                KeyTime.FromTimeSpan(TimeSpan.Zero)));
+            sway.KeyFrames.Add(new EasingDoubleKeyFrame(
+                restingTilt - (direction * amplitude * 0.42),
+                KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(125)),
+                new CubicEase { EasingMode = EasingMode.EaseOut }));
+            sway.KeyFrames.Add(new EasingDoubleKeyFrame(
+                restingTilt + (direction * amplitude * 0.14),
+                KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(215)),
+                new CubicEase { EasingMode = EasingMode.EaseInOut }));
+            sway.KeyFrames.Add(new EasingDoubleKeyFrame(
+                restingTilt,
+                KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(300)),
+                new CubicEase { EasingMode = EasingMode.EaseOut }));
+            rotation.BeginAnimation(RotateTransform.AngleProperty, sway);
+        }
     }
 
     private void PlayPendingHangAnimations()
@@ -2575,8 +2722,10 @@ public partial class RopeWindow : Window
             _visibility.Show(DateTimeOffset.UtcNow);
         }
 
-        StopTopAnimation(preserveCurrent: false);
+        StopRevealMotion(preserveCurrent: false);
         Top = _visibleTop;
+        RopeSlideTransform.Y = 0;
+        RopeContent.Opacity = 1;
         IsHitTestVisible = true;
         _windowAnimationRunning = false;
         _hotZone?.SetContentVisible(true);

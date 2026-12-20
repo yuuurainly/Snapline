@@ -1,3 +1,5 @@
+using LiangTu.App.Infrastructure;
+using LiangTu.App.Windows;
 using Drawing = System.Drawing;
 using Forms = System.Windows.Forms;
 
@@ -6,13 +8,14 @@ namespace LiangTu.App.Services;
 public sealed class TrayService : IDisposable
 {
     private readonly Forms.NotifyIcon _notifyIcon;
-    private readonly Forms.ToolStripMenuItem _ropeItem;
-    private readonly Forms.ToolStripMenuItem _autoCollectItem;
-    private readonly Forms.ToolStripMenuItem _startupItem;
-    private readonly Forms.ToolStripMenuItem _regionCaptureItem;
-    private readonly Forms.ToolStripMenuItem _windowCaptureItem;
-    private readonly Forms.ToolStripMenuItem _pinClipboardItem;
     private readonly Drawing.Icon _applicationIcon;
+    private TrayMenuWindow? _activeMenu;
+    private bool _ropeVisible;
+    private bool _autoCollect;
+    private bool _startWithWindows;
+    private string _regionHotkey = "Alt+S";
+    private string _windowHotkey = "F1";
+    private string _pinHotkey = "F3";
 
     public TrayService(
         bool ropeVisible,
@@ -22,47 +25,19 @@ public sealed class TrayService : IDisposable
         string windowHotkey,
         string pinHotkey)
     {
-        _ropeItem = new Forms.ToolStripMenuItem(ropeVisible ? "隐藏晾衣绳" : "显示晾衣绳");
-        _autoCollectItem = new Forms.ToolStripMenuItem("自动收集图片", null, (_, _) => AutoCollectToggleRequested?.Invoke(this, EventArgs.Empty))
-        {
-            Checked = autoCollect,
-        };
-        _startupItem = new Forms.ToolStripMenuItem("开机启动", null, (_, _) => StartupToggleRequested?.Invoke(this, EventArgs.Empty))
-        {
-            Checked = startWithWindows,
-        };
-        _regionCaptureItem = new Forms.ToolStripMenuItem("区域截图", null, (_, _) => RegionScreenshotRequested?.Invoke(this, EventArgs.Empty));
-        _windowCaptureItem = new Forms.ToolStripMenuItem("窗口截图", null, (_, _) => WindowScreenshotRequested?.Invoke(this, EventArgs.Empty));
-        _pinClipboardItem = new Forms.ToolStripMenuItem("剪贴板贴图", null, (_, _) => PinClipboardRequested?.Invoke(this, EventArgs.Empty));
+        _ropeVisible = ropeVisible;
+        _autoCollect = autoCollect;
+        _startWithWindows = startWithWindows;
         SetHotkeys(regionHotkey, windowHotkey, pinHotkey);
 
-        var menu = new Forms.ContextMenuStrip();
-        menu.Items.Add(_ropeItem);
-        menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add(_regionCaptureItem);
-        menu.Items.Add(_windowCaptureItem);
-        menu.Items.Add(_pinClipboardItem);
-        menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add("设置", null, (_, _) => SettingsRequested?.Invoke(this, EventArgs.Empty));
-        menu.Items.Add(_autoCollectItem);
-        menu.Items.Add("导入图片", null, (_, _) => ImportRequested?.Invoke(this, EventArgs.Empty));
-        menu.Items.Add("打开图片目录", null, (_, _) => OpenFolderRequested?.Invoke(this, EventArgs.Empty));
-        menu.Items.Add("打开图片库", null, (_, _) => LibraryRequested?.Invoke(this, EventArgs.Empty));
-        menu.Items.Add("回收站", null, (_, _) => TrashRequested?.Invoke(this, EventArgs.Empty));
-        menu.Items.Add(_startupItem);
-        menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add("帮助与快捷键", null, (_, _) => HelpRequested?.Invoke(this, EventArgs.Empty));
-        menu.Items.Add("退出晾图", null, (_, _) => ExitRequested?.Invoke(this, EventArgs.Empty));
-
-        _ropeItem.Click += (_, _) => ToggleRopeRequested?.Invoke(this, EventArgs.Empty);
         _applicationIcon = LoadApplicationIcon();
         _notifyIcon = new Forms.NotifyIcon
         {
             Text = "晾图",
             Icon = _applicationIcon,
-            ContextMenuStrip = menu,
             Visible = true,
         };
+        _notifyIcon.MouseUp += NotifyIcon_MouseUp;
         _notifyIcon.DoubleClick += (_, _) => ToggleRopeRequested?.Invoke(this, EventArgs.Empty);
     }
 
@@ -94,24 +69,28 @@ public sealed class TrayService : IDisposable
 
     public void SetRopeState(bool visible)
     {
-        _ropeItem.Text = visible ? "隐藏晾衣绳" : "显示晾衣绳";
+        _ropeVisible = visible;
+        SyncActiveMenuState();
     }
 
     public void SetAutoCollect(bool enabled)
     {
-        _autoCollectItem.Checked = enabled;
+        _autoCollect = enabled;
+        SyncActiveMenuState();
     }
 
     public void SetStartup(bool enabled)
     {
-        _startupItem.Checked = enabled;
+        _startWithWindows = enabled;
+        SyncActiveMenuState();
     }
 
     public void SetHotkeys(string regionHotkey, string windowHotkey, string pinHotkey)
     {
-        _regionCaptureItem.ShortcutKeyDisplayString = regionHotkey;
-        _windowCaptureItem.ShortcutKeyDisplayString = windowHotkey;
-        _pinClipboardItem.ShortcutKeyDisplayString = pinHotkey;
+        _regionHotkey = regionHotkey;
+        _windowHotkey = windowHotkey;
+        _pinHotkey = pinHotkey;
+        SyncActiveMenuState();
     }
 
     public void ShowMessage(string title, string message)
@@ -123,9 +102,118 @@ public sealed class TrayService : IDisposable
 
     public void Dispose()
     {
+        CloseActiveMenu();
         _notifyIcon.Visible = false;
         _notifyIcon.Dispose();
         _applicationIcon.Dispose();
+    }
+
+    private void NotifyIcon_MouseUp(object? sender, Forms.MouseEventArgs e)
+    {
+        if (e.Button != Forms.MouseButtons.Right)
+        {
+            return;
+        }
+
+        var (cursorX, cursorY) = ScreenGeometry.GetCursorPosition();
+        System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => ShowTrayPopup(cursorX, cursorY));
+    }
+
+    private void ShowTrayPopup(int cursorX, int cursorY)
+    {
+        CloseActiveMenu();
+
+        var menu = new TrayMenuWindow();
+        menu.ConfigureState(
+            _ropeVisible,
+            _autoCollect,
+            _startWithWindows,
+            _regionHotkey,
+            _windowHotkey,
+            _pinHotkey);
+        menu.ActionInvoked += TrayMenu_ActionInvoked;
+        menu.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_activeMenu, menu))
+            {
+                _activeMenu = null;
+            }
+        };
+
+        _activeMenu = menu;
+        menu.ShowAtCursor(cursorX, cursorY);
+    }
+
+    private void SyncActiveMenuState()
+    {
+        _activeMenu?.ConfigureState(
+            _ropeVisible,
+            _autoCollect,
+            _startWithWindows,
+            _regionHotkey,
+            _windowHotkey,
+            _pinHotkey);
+    }
+
+    private void CloseActiveMenu()
+    {
+        if (_activeMenu is { } existing)
+        {
+            _activeMenu = null;
+            try
+            {
+                existing.Close();
+            }
+            catch (InvalidOperationException)
+            {
+            }
+        }
+    }
+
+    private void TrayMenu_ActionInvoked(object? sender, string action)
+    {
+        switch (action)
+        {
+            case "toggle-rope":
+                ToggleRopeRequested?.Invoke(this, EventArgs.Empty);
+                break;
+            case "region-shot":
+                RegionScreenshotRequested?.Invoke(this, EventArgs.Empty);
+                break;
+            case "window-shot":
+                WindowScreenshotRequested?.Invoke(this, EventArgs.Empty);
+                break;
+            case "pin-clipboard":
+                PinClipboardRequested?.Invoke(this, EventArgs.Empty);
+                break;
+            case "library":
+                LibraryRequested?.Invoke(this, EventArgs.Empty);
+                break;
+            case "import":
+                ImportRequested?.Invoke(this, EventArgs.Empty);
+                break;
+            case "open-folder":
+                OpenFolderRequested?.Invoke(this, EventArgs.Empty);
+                break;
+            case "trash":
+                TrashRequested?.Invoke(this, EventArgs.Empty);
+                break;
+            case "auto-collect":
+                AutoCollectToggleRequested?.Invoke(this, EventArgs.Empty);
+                break;
+            case "startup":
+                StartupToggleRequested?.Invoke(this, EventArgs.Empty);
+                break;
+            case "settings":
+                SettingsRequested?.Invoke(this, EventArgs.Empty);
+                break;
+            case "help":
+                HelpRequested?.Invoke(this, EventArgs.Empty);
+                break;
+            case "exit":
+                ExitRequested?.Invoke(this, EventArgs.Empty);
+                break;
+        }
     }
 
     private static Drawing.Icon LoadApplicationIcon()
