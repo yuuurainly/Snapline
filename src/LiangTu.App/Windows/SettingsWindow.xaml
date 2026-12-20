@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="设置 · 晾图"
         Width="860"
-        Height="790"
+        Height="820"
         MinWidth="760"
         MinHeight="640"
         WindowStyle="None"
@@ -21,7 +21,7 @@
     </WindowChrome.WindowChrome>
     <Window.Resources>
         <Style x:Key="GroupHeaderLabelStyle" TargetType="{x:Type TextBlock}">
-            <Setter Property="Margin" Value="4,0,0,7" />
+            <Setter Property="Margin" Value="4,0,0,5" />
             <Setter Property="FontSize" Value="12" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="{StaticResource InkSecondaryBrush}" />
@@ -32,7 +32,7 @@
             <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="12" />
-            <Setter Property="Margin" Value="0,0,0,18" />
+            <Setter Property="Margin" Value="0,0,0,12" />
             <Setter Property="Effect" Value="{StaticResource CardShadow}" />
         </Style>
 
@@ -296,7 +296,7 @@
                     </Grid.RowDefinitions>
 
                     <!-- 右侧顶部可拖拽标题区 + 简洁关闭按钮（不照搬 macOS 红黄绿） -->
-                    <Grid Margin="28,20,18,12"
+                    <Grid Margin="28,16,18,8"
                           Background="Transparent"
                           MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
                         <StackPanel>
@@ -331,10 +331,10 @@
                         <StackPanel Margin="0,2,12,18">
                             <!-- 分组 1：保存位置 -->
                             <TextBlock Style="{StaticResource GroupHeaderLabelStyle}" Text="保存位置" />
-                            <Border Style="{StaticResource GroupedCardBorderStyle}" Padding="16,14">
+                            <Border Style="{StaticResource GroupedCardBorderStyle}" Padding="16,11">
                                 <StackPanel>
                                     <TextBlock Style="{StaticResource FieldLabelStyle}" Text="图片存储文件夹" />
-                                    <TextBlock Margin="0,3,0,10"
+                                    <TextBlock Margin="0,2,0,8"
                                                Style="{StaticResource CaptionStyle}"
                                                Text="截图、剪贴板图片和手动导入均保存到该本地目录。" />
                                     <Grid>
@@ -365,7 +365,7 @@
                                         <TextBlock Style="{StaticResource FieldLabelStyle}" Text="界面主题" />
                                         <TextBlock Margin="0,3,0,0"
                                                    Style="{StaticResource CaptionStyle}"
-                                                   Text="陶瓷浅色、原木暖纸与深色夜间三套配色，点击实时预览。" />
+                                                   Text="陶瓷白、暖纸与夜间三套主题配色，点击实时切换。" />
                                     </StackPanel>
 
                                     <Border Grid.Column="1"
@@ -424,7 +424,7 @@
                             <TextBlock Style="{StaticResource GroupHeaderLabelStyle}" Text="自动行为" />
                             <Border Style="{StaticResource GroupedCardBorderStyle}">
                                 <StackPanel>
-                                    <Grid Margin="16,13">
+                                    <Grid Margin="16,10">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
@@ -462,7 +462,7 @@
 
                                     <Border Style="{StaticResource InsetRowDividerStyle}" />
 
-                                    <Grid Margin="16,13">
+                                    <Grid Margin="16,10">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
@@ -481,7 +481,7 @@
 
                                     <Border Style="{StaticResource InsetRowDividerStyle}" />
 
-                                    <Grid Margin="16,13">
+                                    <Grid Margin="16,10">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
@@ -500,7 +500,7 @@
 
                                     <Border Style="{StaticResource InsetRowDividerStyle}" />
 
-                                    <Grid Margin="16,13">
+                                    <Grid Margin="16,10">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
@@ -533,7 +533,7 @@
                             </Grid>
                             <Border Style="{StaticResource GroupedCardBorderStyle}" Margin="0,0,0,6">
                                 <StackPanel>
-                                    <Grid Margin="16,11">
+                                    <Grid Margin="16,9">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
@@ -554,7 +554,7 @@
 
                                     <Border Style="{StaticResource InsetRowDividerStyle}" />
 
-                                    <Grid Margin="16,11">
+                                    <Grid Margin="16,9">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
@@ -575,7 +575,7 @@
 
                                     <Border Style="{StaticResource InsetRowDividerStyle}" />
 
-                                    <Grid Margin="16,11">
+                                    <Grid Margin="16,9">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
